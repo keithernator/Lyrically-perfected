@@ -68,6 +68,7 @@ jobs:
           EOF
 
           shasum -a 256 "$APK" | tee out/SHA256SUMS.txt
+          SHA=$(cut -d' ' -f1 < out/SHA256SUMS.txt)
 
           NOTES="$(cat <<EOF
           Native Android app (Kotlin + Jetpack Compose + Media3). Download the APK, allow installs from this source, install.
@@ -91,7 +92,7 @@ jobs:
 
           **YouTube / Spotify:** the app asks you to supply your own API keys (Settings -> Integrations), stored on-device only. YouTube results open in the YouTube app (no downloading). Spotify search uses the official API with 30-second previews when available and deep links to the Spotify app.
 
-          **Verification:** APK re-validated in CI (manifest + dex + all 5 bundled audio tracks + cover art present). SHA-256 printed below the run. Release v0.1.0 kept for reference.
+          **Verification:** APK re-validated in CI (manifest + dex + all 5 bundled audio tracks + cover art present). SHA-256: \`$SHA\` — size: $(stat -c%s "$APK") bytes. Release v0.1.0 kept for reference.
 
           EOF
           )"
