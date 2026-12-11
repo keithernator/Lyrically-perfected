@@ -4,7 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Where a track came from. */
-enum class TrackSource { BUNDLED, OFFLINE, ONLINE, LOCAL }
+enum class TrackSource { BUNDLED, OFFLINE, ONLINE, LOCAL, YOUTUBE }
 
 /**
  * A playable song. [mediaUri] may be an asset:/// URI (bundled samples),

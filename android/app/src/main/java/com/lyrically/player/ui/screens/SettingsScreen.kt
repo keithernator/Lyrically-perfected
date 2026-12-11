@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -46,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.lyrically.player.data.Backgrounds
+import com.lyrically.player.data.Cloud
 import com.lyrically.player.data.Settings
 import com.lyrically.player.ui.AppIcons
 import com.lyrically.player.ui.revealOnEnter
@@ -62,6 +65,7 @@ fun SettingsScreen(
     onToggleTheme: () -> Unit,
     onToggleMotion: () -> Unit,
     onBackgroundChanged: () -> Unit,
+    onOpenLyrics: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -228,6 +232,62 @@ fun SettingsScreen(
         }
 
         /* ------------- appearance ------------- */
+        item(key = "lyrics") {
+            SettingsCard("Lyrics providers", "Choose where lyrics come from (tap to enable or disable)") {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable(onClick = onOpenLyrics)
+                        .padding(vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        AppIcons.Lines,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        "Enabled providers",
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(AppIcons.ChevronRight, contentDescription = null)
+                }
+            }
+        }
+
+        item(key = "cloud") {
+            SettingsCard(
+                "Cloud sync (Firebase)",
+                if (Cloud.available) "Connected — accounts and playlists sync to your Firebase project"
+                else "Not configured — add google-services.json (see android/README.md) to enable cloud accounts and sync",
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (Cloud.available) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                            )
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        if (Cloud.available) "Firebase ready — register or log in from the Account tab"
+                        else "Everything still works locally without Firebase",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+
         item(key = "appearance") {
             SettingsCard("Appearance", null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

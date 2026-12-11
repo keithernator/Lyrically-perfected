@@ -50,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -307,14 +308,14 @@ fun PlayerSheet(
                         Spacer(Modifier.width(6.dp))
                         Text("Playlist")
                     }
-                    if (track.source == TrackSource.ONLINE && track.webUri != null) {
+                    if ((track.source == TrackSource.ONLINE || track.source == TrackSource.YOUTUBE) && track.webUri != null) {
                         OutlinedButton(onClick = { onOpenExternal(track) }) {
                             Icon(AppIcons.External, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Open source")
                         }
                     }
-                    if (track.source == TrackSource.ONLINE) {
+                    if (track.source == TrackSource.ONLINE || track.source == TrackSource.YOUTUBE) {
                         when {
                             track.id in downloadedIds -> OutlinedButton(onClick = {}, enabled = false) {
                                 Icon(AppIcons.Check, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -343,10 +344,11 @@ fun PlayerSheet(
 
 @Composable
 private fun LyricsCard(track: Track) {
+    val context = LocalContext.current
     var lyrics by remember(track.id) { mutableStateOf<String?>(null) }
     LaunchedEffect(track.id) {
         lyrics = "Loading lyrics…"
-        lyrics = LyricsRepository.forTrack(track)
+        lyrics = LyricsRepository.forTrack(context, track)
     }
 
     Card(

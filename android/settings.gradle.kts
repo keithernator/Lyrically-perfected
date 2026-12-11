@@ -16,6 +16,8 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // NewPipe Extractor (YouTube search/streaming/captions)
+        maven("https://jitpack.io")
     }
 }
 

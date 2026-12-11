@@ -125,6 +125,12 @@ object History {
         list(context).map { it.track }.distinctBy { it.id }.take(limit)
 
     fun clear(context: Context) = writeJsonArr(context, KEY, JSONArray())
+
+    /** Raw chronological array for cloud sync. */
+    fun toJsonArray(context: Context): JSONArray = readJsonArr(context, KEY)
+
+    /** Replace local history with a cloud copy. */
+    fun replaceAll(context: Context, arr: JSONArray) = writeJsonArr(context, KEY, arr)
 }
 
 /* ------------------------------------------------------------- playlists */
@@ -206,6 +212,12 @@ object Playlists {
         }
         writeJsonArr(context, KEY, arr)
     }
+
+    /** Raw array for cloud sync. */
+    fun toJsonArray(context: Context): JSONArray = readJsonArr(context, KEY)
+
+    /** Replace local playlists with a cloud copy. */
+    fun replaceAll(context: Context, arr: JSONArray) = writeJsonArr(context, KEY, arr)
 }
 
 /* ------------------------------------------------------------- settings */
@@ -219,6 +231,7 @@ object Settings {
         val spotifyClientSecret: String = "",
         val bgImageFile: String = "",
         val bgOpacity: Float = 0.18f,
+        val lyricsProviders: String = "",
     )
 
     private fun load(context: Context): Keys {
@@ -229,6 +242,7 @@ object Settings {
             spotifyClientSecret = o.optString("spotifyClientSecret", ""),
             bgImageFile = o.optString("bgImageFile", ""),
             bgOpacity = o.optDouble("bgOpacity", 0.18).toFloat(),
+            lyricsProviders = o.optString("lyricsProviders", ""),
         )
     }
 
@@ -238,6 +252,7 @@ object Settings {
         put("spotifyClientSecret", keys.spotifyClientSecret)
         put("bgImageFile", keys.bgImageFile)
         put("bgOpacity", keys.bgOpacity.toDouble())
+        put("lyricsProviders", keys.lyricsProviders)
     })
 
     fun youtubeApiKey(context: Context): String = load(context).youtubeApiKey
@@ -245,6 +260,7 @@ object Settings {
     fun spotifyClientSecret(context: Context): String = load(context).spotifyClientSecret
     fun bgImageFile(context: Context): String = load(context).bgImageFile
     fun bgOpacity(context: Context): Float = load(context).bgOpacity
+    fun lyricsProviders(context: Context): String = load(context).lyricsProviders
 
     fun setYoutubeApiKey(context: Context, v: String) =
         save(context, load(context).copy(youtubeApiKey = v.trim()))
@@ -260,4 +276,7 @@ object Settings {
 
     fun setBgOpacity(context: Context, v: Float) =
         save(context, load(context).copy(bgOpacity = v))
+
+    fun setLyricsProviders(context: Context, v: String) =
+        save(context, load(context).copy(lyricsProviders = v))
 }

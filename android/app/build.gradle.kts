@@ -12,8 +12,8 @@ android {
         applicationId = "com.lyrically.player"
         minSdk = 24
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
     }
 
     // Release signing: uses a real keystore when CI provides one
@@ -85,4 +85,21 @@ dependencies {
 
     // Artwork loading
     implementation("io.coil-kt:coil-compose:2.7.0")
+
+    // YouTube search/streaming/captions (no API key) — note: streaming media
+    // from YouTube outside the official apps violates YouTube's Terms of
+    // Service; intended for personal use only (see README).
+    implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1")
+
+    // Optional Firebase (accounts + playlist/history sync). The app works
+    // without it; see the google-services.json conditional below.
+    implementation(platform("com.google.firebase:firebase-bom:32.8.1"))
+    implementation("com.google.firebase:firebase-auth")
+    implementation("com.google.firebase:firebase-firestore")
+}
+
+// Firebase is wired up only when the project config file exists — without it
+// the app behaves exactly as before (all local), and CI can build freely.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
 }

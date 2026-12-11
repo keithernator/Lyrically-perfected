@@ -246,7 +246,7 @@ object SearchRepository {
         AUDIUS("Audius · full songs"),
         ITUNES("iTunes · previews"),
         SPOTIFY("Spotify"),
-        YOUTUBE("YouTube · opens app"),
+        YOUTUBE("YouTube · plays in app"),
     }
 
     suspend fun search(context: Context, query: String, backend: Backend): List<Track> =
@@ -255,7 +255,7 @@ object SearchRepository {
                 Backend.AUDIUS -> audius(query)
                 Backend.ITUNES -> itunes(query)
                 Backend.SPOTIFY -> spotify(context, query)
-                Backend.YOUTUBE -> youtube(context, query)
+                Backend.YOUTUBE -> youtube(query)
             }
             // Bug fix (v0.1.0): de-duplicate — APIs can return the same id twice,
             // which used to crash LazyColumn ("Key was already used").
@@ -422,40 +422,7 @@ object SearchRepository {
 
     /* ---------------------------------------------------- YouTube */
 
-    private fun youtube(context: Context, query: String): List<Track> {
-        val key = Settings.youtubeApiKey(context)
-        if (key.isBlank()) throw IllegalStateException("Add a YouTube API key in Settings first")
-        val q = URLEncoder.encode(query, "UTF-8")
-        val json = fetchJson(
-            "https://www.googleapis.com/youtube/v3/search?part=snippet&type=video" +
-                "&videoCategoryId=10&maxResults=20&q=$q&key=$key"
-        )
-        val items = json.optJSONArray("items") ?: JSONArray()
-        val list = ArrayList<Track>()
-        for (i in 0 until items.length()) {
-            val it = items.getJSONObject(i)
-            val vid = it.optJSONObject("id")?.optString("videoId", "") ?: continue
-            if (vid.isBlank()) continue
-            val sn = it.optJSONObject("snippet") ?: continue
-            val thumbs = sn.optJSONObject("thumbnails")
-            val artwork = thumbs?.optJSONObject("medium")?.optString("url", "")?.ifBlank { null }
-                ?: thumbs?.optJSONObject("default")?.optString("url", "")?.ifBlank { null }
-            val web = "https://www.youtube.com/watch?v=$vid"
-            list.add(
-                Track(
-                    id = "yt-$vid",
-                    title = sn.optString("title", "YouTube video"),
-                    artist = sn.optString("channelTitle", "YouTube"),
-                    artworkUri = artwork,
-                    mediaUri = web,
-                    durationSec = 0,
-                    source = TrackSource.ONLINE,
-                    webUri = web,
-                )
-            )
-        }
-        return list
-    }
+    private suspend fun youtube(query: String): List<Track> = Youtube.search(query)
 
     /* ---------------------------------------------------- trending */
 
@@ -544,41 +511,10 @@ object SearchRepository {
     }
 }
 
-/** Lyrics: bundled text first, then LRCLIB (free, keyless lyrics library). */
+/** Lyrics: bundled text first, then the enabled multi-provider engine. */
 object LyricsRepository {
-    suspend fun forTrack(track: Track): String = withContext(Dispatchers.IO) {
+    suspend fun forTrack(context: android.content.Context, track: Track): String = withContext(Dispatchers.IO) {
         track.lyrics?.let { return@withContext it }
-        try {
-            val title = URLEncoder.encode(track.title, "UTF-8")
-            val artist = URLEncoder.encode(track.artist, "UTF-8")
-            val exact = fetchLyrics("https://lrclib.net/api/get?track_name=$title&artist_name=$artist")
-            if (exact != null) return@withContext exact
-            val q = URLEncoder.encode("${track.title} ${track.artist}", "UTF-8")
-            val search = fetchLyrics("https://lrclib.net/api/search?q=$q")
-            return@withContext search ?: "Lyrics not found for this song."
-        } catch (e: Exception) {
-            "Couldn't load lyrics — check your connection."
-        }
-    }
-
-    private fun fetchLyrics(url: String): String? {
-        val conn = URL(url).openConnection() as HttpURLConnection
-        conn.connectTimeout = 10_000
-        conn.readTimeout = 15_000
-        try {
-            if (conn.responseCode != 200) return null
-            val text = conn.inputStream.bufferedReader().use { it.readText() }
-            val obj = try {
-                JSONObject(text)
-            } catch (e: Exception) {
-                val arr = JSONArray(text)
-                if (arr.length() == 0) return null
-                arr.getJSONObject(0)
-            }
-            val plain = obj.optString("plainLyrics", "").ifBlank { null } ?: return null
-            return plain
-        } finally {
-            conn.disconnect()
-        }
+        LyricsProviders.forTrack(context, track) ?: "Lyrics not found for this song."
     }
 }

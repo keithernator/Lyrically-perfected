@@ -92,7 +92,9 @@ fun LibraryScreen(
     }
     val local = sorted.filter { it.source == TrackSource.LOCAL }
     val offline = sorted.filter { it.source == TrackSource.OFFLINE }
-    val rest = sorted.filter { it.source == TrackSource.BUNDLED || it.source == TrackSource.ONLINE }
+    val rest = sorted.filter {
+        it.source == TrackSource.BUNDLED || it.source == TrackSource.ONLINE || it.source == TrackSource.YOUTUBE
+    }
 
     LazyColumn(
         state = listState,

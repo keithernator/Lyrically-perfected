@@ -73,24 +73,19 @@ jobs:
           NOTES="$(cat <<EOF
           Native Android app (Kotlin + Jetpack Compose + Media3). Download the APK, allow installs from this source, install.
 
-          **What's new in v0.2.0** — the ArchiveTune-inspired update:
-          - Fresh redesign: warm dark maroon palette, blush light theme, overlapping cards, floating mini player, animated splash intro
-          - Accounts: register / log in (stored locally with salted hashes — no data leaves the device)
-          - History + Continue listening + For-you recommendations built from what you play
-          - Playlists: create, add songs, remove, play
-          - Spotify + YouTube search backends (bring your own free API keys in Settings)
-          - On-device song scanning: automatically find songs on your phone (Settings -> permissions)
-          - Lyrics for every song: bundled lyrics for demo tracks + live lyrics from LRCLIB (tap the song art)
-          - Settings: blurry transparent background from your photos (with opacity slider), theme + reduce-motion
-          - Trending all-time suggestions (Audius) + YouTube charts when a key is set
+          **What's new in v0.3.0** — YouTube, lyrics everywhere, Firebase:
+          - YouTube now plays inside the app (no API key): search, stream, save offline, thanks to the open-source NewPipe Extractor. Captions double as lyrics.
+          - Multi-source lyrics engine with an "Enabled providers" screen: BetterLyrics, BetterLyrics Portato, YouLyPlus, Binimum, lrc.red, LrcLib, KuGou, Megalobiz, SimpMusic and YouTube captions — query every song across all enabled providers.
+          - Optional Firebase connection (Auth + Firestore): drop in your google-services.json to get cloud accounts and playlist/history sync. Without it, everything stays on-device as before.
+          - v0.2.x features kept: accounts, playlists, history + continue listening, mood chips, blurry photo background, animated intro, Spotify/iTunes/Audius search.
 
-          **Bugs found & fixed (root causes):**
+          **Important:** streaming or saving media from YouTube outside the official apps violates YouTube's Terms of Service and may implicate copyright depending on your country and what you play. The YouTube integration is provided for the app owner's personal use — you are responsible for how you use it.
+
+          **Bugs found & fixed (root causes) in v0.2.x:**
           - Search results vanished on rotation — search state was saved with \`remember\`, which is cleared on configuration changes; it now lives in a process-scoped holder
           - The app crashed when a search returned two rows with the same track id — list keys trusted external ids to be unique; results are now deduplicated and keys made unique
           - Offline songs played but showed a blank cover — the downloader saved only audio; it now saves artwork too and the player prefers the local cover
           - The installed web app kept loading a stale UI after updates — the service worker cached the shell first; navigations now go to the network first
-
-          **YouTube / Spotify:** the app asks you to supply your own API keys (Settings -> Integrations), stored on-device only. YouTube results open in the YouTube app (no downloading). Spotify search uses the official API with 30-second previews when available and deep links to the Spotify app.
 
           **Verification:** APK re-validated in CI (manifest + dex + all 5 bundled audio tracks + cover art present). SHA-256: \`$SHA\` — size: $(stat -c%s "$APK") bytes. Release v0.1.0 kept for reference.
 

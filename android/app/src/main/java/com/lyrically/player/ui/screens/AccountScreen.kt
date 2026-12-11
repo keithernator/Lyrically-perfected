@@ -28,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,9 +38,11 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lyrically.player.data.Accounts
+import com.lyrically.player.data.Cloud
 import com.lyrically.player.ui.AppIcons
 import com.lyrically.player.ui.Avatar
 import com.lyrically.player.ui.revealOnEnter
+import kotlinx.coroutines.launch
 
 @Composable
 fun AccountScreen(
@@ -48,6 +51,7 @@ fun AccountScreen(
     onAuthChanged: () -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var tab by remember { mutableIntStateOf(0) }
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -97,12 +101,14 @@ fun AccountScreen(
                             fontWeight = FontWeight.ExtraBold,
                         )
                         Text(
-                            "Your history, playlists and settings live on this device.",
+                            if (Cloud.available) "Cloud sync is on — playlists and history back up to Firebase."
+                            else "Your history, playlists and settings live on this device.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.height(16.dp))
                         OutlinedButton(onClick = {
+                            Cloud.signOut()
                             Accounts.logout(context)
                             onAuthChanged()
                         }) {
@@ -162,17 +168,42 @@ fun AccountScreen(
                         Spacer(Modifier.height(16.dp))
                         OutlinedButton(
                             onClick = {
-                                error = if (tab == 0) {
-                                    Accounts.login(context, username, password)
+                                val useCloud = Cloud.available && username.contains("@")
+                                if (useCloud) {
+                                    val result = if (tab == 0) {
+                                        Cloud.login(username, password)
+                                    } else {
+                                        if (password != confirm) {
+                                            Result.failure(IllegalArgumentException("Passwords don't match"))
+                                        } else {
+                                            Cloud.register(username.substringBefore('@'), username, password)
+                                        }
+                                    }
+                                    scope.launch {
+                                        result.fold(onSuccess = {
+                                            runCatching { Cloud.pullLibrary(context) }
+                                            error = null
+                                            username = ""
+                                            password = ""
+                                            confirm = ""
+                                            onAuthChanged()
+                                        }, onFailure = {
+                                            error = it.message ?: "Firebase sign-in failed"
+                                        })
+                                    }
                                 } else {
-                                    if (password != confirm) "Passwords don't match"
-                                    else Accounts.register(context, username, password)
-                                }
-                                if (error == null) {
-                                    username = ""
-                                    password = ""
-                                    confirm = ""
-                                    onAuthChanged()
+                                    error = if (tab == 0) {
+                                        Accounts.login(context, username, password)
+                                    } else {
+                                        if (password != confirm) "Passwords don't match"
+                                        else Accounts.register(context, username, password)
+                                    }
+                                    if (error == null) {
+                                        username = ""
+                                        password = ""
+                                        confirm = ""
+                                        onAuthChanged()
+                                    }
                                 }
                             },
                             modifier = Modifier.fillMaxWidth(),

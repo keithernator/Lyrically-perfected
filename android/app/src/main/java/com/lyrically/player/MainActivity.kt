@@ -76,15 +76,18 @@ import androidx.media3.session.MediaController
 import coil.compose.AsyncImage
 import com.lyrically.player.data.Accounts
 import com.lyrically.player.data.Backgrounds
+import com.lyrically.player.data.Cloud
 import com.lyrically.player.data.Downloader
 import com.lyrically.player.data.History
 import com.lyrically.player.data.Library
 import com.lyrically.player.data.LocalMedia
+import com.lyrically.player.data.LyricsProviders
 import com.lyrically.player.data.Playlists
 import com.lyrically.player.data.SearchRepository
 import com.lyrically.player.data.Settings
 import com.lyrically.player.data.SortMode
 import com.lyrically.player.data.Track
+import com.lyrically.player.data.Youtube
 import com.lyrically.player.player.buildController
 import com.lyrically.player.player.playTracks
 import com.lyrically.player.player.rememberPlayerState
@@ -101,6 +104,7 @@ import com.lyrically.player.ui.screens.AccountScreen
 import com.lyrically.player.ui.screens.HistoryScreen
 import com.lyrically.player.ui.screens.HomeScreen
 import com.lyrically.player.ui.screens.LibraryScreen
+import com.lyrically.player.ui.screens.LyricsProvidersScreen
 import com.lyrically.player.ui.screens.PlaylistsScreen
 import com.lyrically.player.ui.screens.SearchScreen
 import com.lyrically.player.ui.screens.SettingsScreen
@@ -165,6 +169,8 @@ private fun AppRoot(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
+    LaunchedEffect(Unit) { Cloud.init(context) }
+
     /* ---------- animated intro ---------- */
     var showIntro by rememberSaveable { mutableStateOf(true) }
     LaunchedEffect(Unit) {
@@ -180,7 +186,12 @@ private fun AppRoot(
     var menuOpen by remember { mutableStateOf(false) }
 
     /* ---------- account + data ---------- */
-    var sessionUser by rememberSaveable { mutableStateOf(Accounts.currentUser(context)) }
+    var sessionUser by rememberSaveable {
+        mutableStateOf(
+            Accounts.currentUser(context)
+                ?: Cloud.auth()?.currentUser?.email?.substringBefore('@')
+        )
+    }
     var dataVersion by remember { mutableIntStateOf(0) }
     val playlists = remember(dataVersion) { Playlists.list(context) }
     val history = remember(dataVersion) { History.list(context) }
@@ -214,11 +225,15 @@ private fun AppRoot(
 
     fun playQueue(list: List<Track>, index: Int) {
         val t = list.getOrNull(index) ?: return
-        queue = list
-        controller?.let { playTracks(it, list, index) }
-        History.record(context, t)
-        dataVersion++
-        sheetOpen = true
+        scope.launch {
+            // YouTube items resolve to a real audio stream first (NewPipe).
+            val ready = Youtube.resolveAll(list)
+            queue = ready
+            controller?.let { playTracks(it, ready, index) }
+            History.record(context, ready.getOrNull(index) ?: t)
+            dataVersion++
+            sheetOpen = true
+        }
     }
 
     fun download(t: Track) {
@@ -440,12 +455,26 @@ private fun AppRoot(
                             onToggleTheme = onToggleTheme,
                             onToggleMotion = onToggleMotion,
                             onBackgroundChanged = { LyricallyApp.bumpSettings() },
+                            onOpenLyrics = { nav("lyricsproviders") },
+                        )
+
+                        "lyricsproviders" -> LyricsProvidersScreen(
+                            listState = subList,
+                            initialEnabled = LyricsProviders.enabledNames(context),
+                            onCancel = { nav("settings") },
+                            onSave = {
+                                LyricsProviders.setEnabledNames(context, it)
+                                nav("settings")
+                            },
                         )
 
                         "account" -> AccountScreen(
                             listState = subList,
                             sessionUser = sessionUser,
-                            onAuthChanged = { sessionUser = Accounts.currentUser(context) },
+                            onAuthChanged = {
+                                sessionUser = Accounts.currentUser(context)
+                                    ?: Cloud.auth()?.currentUser?.email?.substringBefore('@')
+                            },
                         )
 
                         "news" -> InfoScreen(
@@ -664,6 +693,7 @@ private fun AppTopBar(
         "playlists" -> "Playlists"
         "history" -> "History"
         "settings" -> "Settings"
+        "lyricsproviders" -> "Lyrics"
         "account" -> "Account"
         "news" -> "News From Developers"
         "releases" -> "New Releases"
