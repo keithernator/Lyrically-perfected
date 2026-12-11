@@ -95,7 +95,13 @@ dependencies {
     // without it; see the google-services.json conditional below.
     implementation(platform("com.google.firebase:firebase-bom:32.8.1"))
     implementation("com.google.firebase:firebase-auth")
-    implementation("com.google.firebase:firebase-firestore")
+    implementation("com.google.firebase:firebase-firestore") {
+        // protobuf-javalite 4.x (pulled in by NewPipe Extractor) now bundles the
+        // well-known protobuf types that protolite-well-known-types also ships,
+        // which breaks dexing with duplicate classes. The javalite 4.x classes
+        // are drop-in replacements, so keep those and drop the duplicate.
+        exclude(group = "com.google.firebase", module = "protolite-well-known-types")
+    }
 }
 
 // Firebase is wired up only when the project config file exists — without it
