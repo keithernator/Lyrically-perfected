@@ -129,7 +129,19 @@ jobs:
                   continue
               print('### ' + name)
               print('```')
-              print(text[-12000:])
+              if 'daemon' in name:
+                  # Daemon logs are huge: keep only failure regions + the tail.
+                  lines = text.splitlines()
+                  hot = [i for i, l in enumerate(lines)
+                         if re.search(r'FAILURE|What went wrong|Execution failed|error:|BUILD FAILED|Exception|Caused by', l)]
+                  keep = set()
+                  for i in hot:
+                      keep.update(range(max(0, i - 6), min(len(lines), i + 25)))
+                  keep.update(range(max(0, len(lines) - 120)))
+                  for i in sorted(keep):
+                      print(lines[i])
+              else:
+                  print(text[-12000:])
               print('```')
               for line in text.splitlines():
                   s = line.strip()
