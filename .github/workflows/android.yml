@@ -133,12 +133,12 @@ jobs:
                   # Daemon logs are huge: keep only failure regions + the tail.
                   lines = text.splitlines()
                   hot = [i for i, l in enumerate(lines)
-                         if re.search(r'FAILURE|What went wrong|Execution failed|error:|BUILD FAILED|Exception|Caused by', l)]
+                         if re.search(r'FAILURE|What went wrong|Execution failed|error:|BUILD FAILED|Caused by', l)]
                   keep = set()
                   for i in hot:
                       keep.update(range(max(0, i - 6), min(len(lines), i + 25)))
                   keep.update(range(max(0, len(lines) - 120)))
-                  for i in sorted(keep):
+                  for i in sorted(keep)[:600]:
                       print(lines[i])
               else:
                   print(text[-12000:])
@@ -152,8 +152,9 @@ jobs:
               print('::error::' + e[:600])
           print('::notice::%d error annotations emitted; full text is in the "build-log" release notes.' % len(errors))
           PY
+          head -c 100000 /tmp/diag.md > /tmp/diag-notes.md
           cat /tmp/diag.md
           gh release delete build-log -y 2>/dev/null || true
           gh release create build-log --prerelease --target "$GITHUB_SHA" \
-            --title "build diagnostics (automated)" --notes-file /tmp/diag.md 2>/dev/null || \
-            gh release edit build-log --notes-file /tmp/diag.md
+            --title "build diagnostics (automated)" --notes-file /tmp/diag-notes.md || \
+            gh release edit build-log --notes-file /tmp/diag-notes.md
