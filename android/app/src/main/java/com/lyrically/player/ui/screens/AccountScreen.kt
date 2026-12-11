@@ -170,16 +170,16 @@ fun AccountScreen(
                             onClick = {
                                 val useCloud = Cloud.available && username.contains("@")
                                 if (useCloud) {
-                                    val result = if (tab == 0) {
-                                        Cloud.login(username, password)
-                                    } else {
-                                        if (password != confirm) {
-                                            Result.failure(IllegalArgumentException("Passwords don't match"))
-                                        } else {
-                                            Cloud.register(username.substringBefore('@'), username, password)
-                                        }
-                                    }
                                     scope.launch {
+                                        val result = if (tab == 0) {
+                                            Cloud.login(username, password)
+                                        } else {
+                                            if (password != confirm) {
+                                                Result.failure(IllegalArgumentException("Passwords don't match"))
+                                            } else {
+                                                Cloud.register(username.substringBefore('@'), username, password)
+                                            }
+                                        }
                                         result.fold(onSuccess = {
                                             runCatching { Cloud.pullLibrary(context) }
                                             error = null
