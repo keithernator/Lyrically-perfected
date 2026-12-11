@@ -61,22 +61,43 @@ jobs:
           {
           APK=$(ls android/app/build/outputs/apk/release/*.apk | head -n 1)
           cp "$APK" Lyrically-v0.1.0.apk
+          SHA=$(shasum -a 256 Lyrically-v0.1.0.apk | cut -d' ' -f1)
+          ENTRIES=$(python3 - <<'PYEOF'
+          import zipfile
+          z = zipfile.ZipFile('Lyrically-v0.1.0.apk')
+          names = z.namelist()
+          assert 'AndroidManifest.xml' in names, 'missing AndroidManifest.xml'
+          assert 'classes.dex' in names, 'missing classes.dex'
+          assert 'resources.arsc' in names, 'missing resources.arsc'
+          assert sum(1 for n in names if n.startswith('assets/audio/')) == 5, 'missing bundled audio'
+          assert z.testzip() is None, 'zip corruption'
+          print(len(names))
+          PYEOF
+          )
+          {
+            echo "First working Android build of Lyrically."
+            echo ""
+            echo "**Install:** download the APK on your Android phone, allow install from unknown sources for your browser/file manager, and open it."
+            echo ""
+            echo "**What's inside**"
+            echo "- 5 bundled original demo tracks — fully playable offline"
+            echo "- Save any streamed song to local storage for offline listening"
+            echo "- Online search: Audius (full songs), iTunes (previews), open-on-YouTube"
+            echo "- Media3 playback: lock-screen & notification controls, shuffle/repeat"
+            echo "- Animated UI: scroll-reveal lists, rotating vinyl cover, live equalizer"
+            echo "- Sticky top nav with sort & settings dropdowns, back-to-top button"
+            echo "- Light/dark themes, reduced-motion support"
+            echo ""
+            echo "## Verification"
+            echo "- SHA-256: \`$SHA\`"
+            echo "- Package checked in CI: valid APK (ZIP) with AndroidManifest.xml, classes.dex, resources.arsc and all 5 bundled tracks — $ENTRIES entries"
+          } > /tmp/notes.md
           gh release create "v0.1.0" Lyrically-v0.1.0.apk \
             --target "$GITHUB_SHA" \
             --title "Lyrically v0.1.0 — Android APK" \
-            --notes "First working Android build of Lyrically.
-
-          **Install:** download the APK on your Android phone, allow install from unknown sources for your browser/file manager, and open it.
-
-          **What's inside**
-          - 5 bundled original demo tracks — fully playable offline
-          - Save any streamed song to local storage for offline listening
-          - Online search: Audius (full songs), iTunes (previews), open-on-YouTube
-          - Media3 playback: lock-screen & notification controls, shuffle/repeat
-          - Animated UI: scroll-reveal lists, rotating vinyl cover, live equalizer
-          - Sticky top nav with sort & settings dropdowns, back-to-top button
-          - Light/dark themes, reduced-motion support" \
+            --notes-file /tmp/notes.md \
             || gh release upload "v0.1.0" Lyrically-v0.1.0.apk --clobber
+          gh release edit "v0.1.0" --notes-file /tmp/notes.md
           } 2>&1 | tee /tmp/release.log
 
       # The raw run-log host is unreachable from some environments; surface the
