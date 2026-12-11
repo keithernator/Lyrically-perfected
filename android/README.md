@@ -1,8 +1,7 @@
 # Lyrically — Android app
 
 A native music player for Android, built with Kotlin, Jetpack Compose and Media3
-(ExoPlayer). Everything runs on-device; there are no servers, no accounts to
-create and no tracking.
+(ExoPlayer). Everything runs on-device; there are no servers, no tracking.
 
 **Download:** grab `Lyrically-v*.apk` from
 [GitHub Releases](https://github.com/keithernator/Lyrically-perfected/releases),
@@ -13,74 +12,92 @@ sideloading), so no signing setup is needed.
 ## Features
 
 **Player** — full-screen player sheet (tap the mini-player), swipeable queue,
-lock-screen/notification controls, gapless-ish transitions via Media3.
+lock-screen/notification controls, **lyrics on every song** (tap the song art).
 
 **Library & offline** — any result can be saved for offline playback
 (`filesDir/offline/`), demo catalog bundled as app assets. The **Library** tab
-groups *On this phone* (auto-scanned from the device via MediaStore),
-*Saved offline* and *Demo & streaming*, with a featured tile per source and
-sort options (featured / A–Z / newest). Tapping the song art shows **lyrics**:
-bundled lyrics for the demo tracks and live lyrics from the free LRCLIB API
-for anything else.
+groups *On this phone* (auto-scanned via MediaStore), *Saved offline* and
+*Demo & streaming*, with sort options. Tap the art in the player for lyrics.
 
 **Online search** — four backends:
-- **Audius**: full-length Creative-Commons-ish catalog (no key needed)
+- **Audius**: full-length independent catalog (no key needed)
 - **iTunes**: 30-second previews + Apple Music deep links (no key needed)
 - **Spotify**: official Web API search with 30s previews where available and
   deep links to the Spotify app — you supply a (free) *client id/secret*
-- **YouTube**: search + one-tap deep link into the YouTube app — you supply a
-  (free) *YouTube Data API v3 key*
+- **YouTube**: plays **inside the app** — search, stream the audio, save it
+  offline — via the open-source [NewPipe Extractor](https://github.com/TeamNewPipe/NewPipeExtractor).
+  No API key needed. (An optional YouTube Data API key in Settings additionally
+  enables the YouTube charts row under Trending.)
 
 **Accounts, history, recommendations** — register/log in (stored locally with
-salted hashes), a timestamped play history, a **Continue listening** row, and
-**For you** recommendations computed from what you actually play. Trending
-suggestions come from Audius (all-time) and YouTube charts (when keyed).
+salted hashes, or via Firebase — see below), timestamped play history,
+**Continue listening**, **For you** recommendations, **Playlists**.
 
-**Playlists** — create playlists, add songs from the player sheet, remove
-songs, play the whole list.
+**Lyrics providers** — Settings → Lyrics → "Enabled providers" (like the
+reference design): BetterLyrics, BetterLyrics Portato, YouLyPlus, Binimum,
+lrc.red, LrcLib, KuGou, Megalobiz, SimpMusic and YouTube captions. All
+enabled providers are queried in parallel; the first good result wins. The
+implementations are clean-room clients for each service's public API.
 
-**Design** — the ArchiveTune-inspired look: warm dark maroon palette (blush
-light theme optional), overlapping carousel + rows, floating mini-player pill,
-animated splash intro, and the `•••` dropdown menu (profile, New releases,
-News from Developers, History, Settings).
+**Design** — warm dark maroon palette (blush light theme optional), overlapping
+carousel + rows, floating mini-player pill, animated splash intro, `•••`
+dropdown menu (profile, New releases, News from Developers, History, Settings).
 
-**Settings** — pick any photo from your device to use as a **blurry,
-transparent background** (blur is done on-device with a fast
-downscale/upscale approximation, with an opacity slider); dark theme and
-reduce-motion toggles; API key management; permission requests for local
-scanning and notifications.
+**Settings** — blurry transparent photo background (on-device blur
+approximation + opacity slider), dark theme, reduce-motion, API keys,
+lyrics providers, cloud sync.
 
-## Bug log (v0.2.0 audit)
+## ⚠️ YouTube: terms of service & copyright
+
+The YouTube integration streams (and can save) audio from YouTube outside the
+official apps. **This violates YouTube's Terms of Service**, and depending on
+your country and what you play, it may also implicate copyright law. The
+feature is provided for the app owner's **personal use** (like NewPipe itself);
+you are responsible for how you use it. If you prefer the compliant path,
+YouTube results can still be opened in the YouTube app from the player sheet.
+
+## Firebase (optional)
+
+The app is fully local out of the box. To add **cloud accounts + sync**:
+
+1. Create a project at <https://console.firebase.google.com/> and add an
+   Android app with package name `com.lyrically.player`.
+2. Download the generated **`google-services.json`** into `android/app/`.
+3. Enable **Authentication → Email/Password** and **Cloud Firestore**.
+
+The build applies the google-services plugin only when that file exists, and
+the app switches automatically: sign in on the Account tab with an email to use
+Firebase Auth; playlists and history then sync to Firestore
+(`users/{uid}/state/library`) and follow you across devices. Without the file,
+everything stays on-device exactly as before. No keys are ever committed here.
+
+## Lyrics provider notes
+
+| Provider | Source | Notes |
+|---|---|---|
+| BetterLyrics | `lyrics-api.boidu.dev/getLyrics` | TTML/JSON |
+| BetterLyrics Portato | `lyrics-api.boidu.dev/qq/getLyrics` | QQ Music timings |
+| YouLyPlus | `lyricsplus.binimum.org` (+4 mirrors) | LRC/TTML |
+| Binimum | `lyrics-api.binimum.org` | syllable/line TTML |
+| lrc.red | `lrc.red/search.json`, `/s/{isrc}.lrc` | ISRC-precise |
+| LrcLib | `lrclib.net/api` | synced + plain |
+| KuGou | `lyrics.kugou.com` search/download | base64 LRC |
+| Megalobiz | `megalobiz.com` search + page scrape | LRC |
+| SimpMusic | `api-lyrics.simpmusic.org/v1/{videoId}` | word timings |
+| YouTube captions | NewPipe Extractor subtitles | manual > auto |
+
+These are community services; they can change or disappear. The engine treats
+every provider as best-effort and falls through to the next one.
+
+## Bug log
 
 | Bug | Root cause | Fix |
 |---|---|---|
-| Search results vanished after rotating the phone | Search text/filter/results were held in plain `remember`, which Compose drops on configuration changes | State moved to a process-scoped `SearchStateHolder` that survives rotation and process re-creation of the UI tree |
-| Crash when a search returned the same track twice | `LazyColumn` keys trusted external API ids to be globally unique; a duplicate id breaks Compose item identity | Results are deduplicated (`distinctBy`) before rendering, and keys are namespaced per list |
-| Offline songs showed a blank cover | The downloader saved only the audio file; the artwork lookup fell through to the remote URL | Downloader now also saves `<id>.art`, and the player prefers the local file |
-| Installed web app kept showing an old UI after updates | `sw.js` served the cached app shell before consulting the network (stale-while-revalidate on navigations) | Navigations are now network-first, falling back to cache offline |
-
-## YouTube API key
-
-Create a project at <https://console.cloud.google.com/>, enable
-**YouTube Data API v3**, create an API key, then paste it into
-**Settings → Integrations** inside the app. The key is stored on-device only
-(SharedPreferences) — never committed here. Results open in the YouTube app;
-the app does not download video/audio (YouTube ToS).
-
-## Spotify API key
-
-Create an app at <https://developer.spotify.com/dashboard> (free), copy the
-*client id* and *client secret* into **Settings → Integrations**. The app uses
-the official client-credentials flow; previews play where Spotify provides
-them, otherwise the app deep-links into Spotify.
-
-## Local song scanning
-
-Library → "Scan this device" (or the automatic scan on first open) searches
-the phone's shared audio via MediaStore. On Android 13+ the app requests
-`READ_MEDIA_AUDIO`; on Android 6–12 it requests `READ_EXTERNAL_STORAGE`.
-Grant the permission in the dialog or in system settings to see your own
-songs. Songs are never uploaded anywhere.
+| Search results vanished after rotating the phone | Search state held in plain `remember`, dropped on configuration changes | Process-scoped `SearchStateHolder` |
+| Crash when a search returned the same track twice | `LazyColumn` keys trusted external API ids to be unique | Deduplicate results before rendering |
+| Offline songs showed a blank cover | Downloader saved only audio | Artwork saved too and preferred locally |
+| Web app kept showing an old UI after updates | Service worker served the cached shell first | Network-first navigations |
+| v0.3.0: build failed at `checkDebugDuplicateClasses` | `protobuf-javalite` 4.x (NewPipe) now bundles the well-known types that Firestore's `protolite-well-known-types` also ships | Exclude `protolite-well-known-types` — the javalite 4.x classes are drop-in replacements |
 
 ## Release signing
 
@@ -88,19 +105,18 @@ The release channel builds a **debug-key signed** APK by default (fine for
 sideloading). To ship a properly signed build, push a `release.keystore`
 (base64) as the repo secret `LYRICALLY_KEYSTORE_B64` plus
 `LYRICALLY_KEYSTORE_PASSWORD`, `LYRICALLY_KEY_ALIAS`, `LYRICALLY_KEY_PASSWORD`.
-The workflow copies the keystore into `android/release.keystore` when the
-secret is present. If any of those is missing, the debug key is used instead.
 
 ## Build instructions
 
 1. Install Android Studio (or JDK 17 + Android SDK 35 + Gradle 8.x).
 2. Open the `android/` folder and let Gradle sync.
 3. Run `gradle assembleDebug` for a debug APK, or `gradle assembleRelease`.
-   The app's sample music/cover assets come from `../assets` (generated with
-   `tools/generate_audio.py`).
+   Sample music/cover assets come from `../assets`. The YouTube stack resolves
+   through JitPack (NewPipe Extractor); Firebase resolves through Google Maven.
 
 ## Requirements
 
 - Android 7.0 (Nougat, API 24) or higher
 - ~25 MB of storage for the APK
-- Internet only for search, streaming and lyrics (playback works fully offline)
+- Internet for search, streaming, lyrics and cloud sync (playback and saved
+  songs work fully offline)
