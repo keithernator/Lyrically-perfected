@@ -80,13 +80,26 @@ jobs:
           } 2>&1 | tee /tmp/release.log
 
       # The raw run-log host is unreachable from some environments; surface the
-      # tail of any failing log as workflow annotations instead.
+      # important parts of any failing log as workflow annotations instead.
       - name: Emit failure diagnostics
         if: failure()
         run: |
           for f in /tmp/build.log /tmp/release.log; do
-            if [ -f "$f" ]; then
-              echo "::error title=Log tail ($f)::$(tail -c 450 "$f" | tr '\n' '~')"
-              echo "::error title=Log middle ($f)::$(tail -c 1400 "$f" | head -c 450 | tr '\n' '~')"
+            [ -f "$f" ] || continue
+            # 1. Kotlin/Java compile errors
+            grep -E "^e: |error:" "$f" | sort -u | head -10 | while read -r line; do
+              echo "::error title=compile::$(printf '%s' "$line" | cut -c1-380)"
+            done
+            # 2. Gradle "What went wrong" block
+            awk '/What went wrong/{flag=1} flag{print} /Try:/{exit}' "$f" \
+              | head -c 1200 | tr '\n' '~' > /tmp/www.txt
+            if [ -s /tmp/www.txt ]; then
+              echo "::error title=what-went-wrong::$(cut -c1-420 /tmp/www.txt)"
             fi
+            # 3. Failing task name
+            grep -oE "Execution failed for task '[^']+'" "$f" | sort -u | head -3 | while read -r line; do
+              echo "::error title=task::$line"
+            done
+            # 4. Tail as last resort
+            echo "::error title=tail::$(tail -c 300 "$f" | tr '\n' '~')"
           done
