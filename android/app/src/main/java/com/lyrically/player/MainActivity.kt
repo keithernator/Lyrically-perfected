@@ -29,6 +29,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -789,7 +792,7 @@ private fun MenuItem(label: String, icon: androidx.compose.ui.graphics.vector.Im
     ) {
         Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(14.dp))
-        Text(label, fontWeight = FontWeight.SemiBold, Modifier.weight(1f))
+        Text(label, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
         if (badge) {
             Box(
                 Modifier
@@ -907,7 +910,7 @@ private fun SeeAllScreen(
     isPlaying: Boolean,
     onPlayQueue: (List<Track>, Int) -> Unit,
 ) {
-    androidx.compose.foundation.lazy.LazyColumn(
+    LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(
@@ -923,7 +926,7 @@ private fun SeeAllScreen(
                 modifier = Modifier.revealOnEnter(),
             )
         }
-        androidx.compose.foundation.lazy.itemsIndexed(
+        itemsIndexed(
             tracks, key = { _, t -> t.id }
         ) { i, t ->
             TrackRow(
