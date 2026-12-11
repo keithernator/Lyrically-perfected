@@ -4,18 +4,39 @@ import android.graphics.BitmapFactory
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,15 +50,22 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.lyrically.player.data.Track
+import com.lyrically.player.data.formatTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.PI
@@ -47,7 +75,7 @@ import kotlin.math.sin
 /**
  * Scroll-reveal: fades and slides in each time this element re-enters the
  * viewport (a fresh composition per entry — so the animation replays on
- * every scroll, exactly like the web version).
+ * every scroll).
  */
 @Composable
 fun Modifier.revealOnEnter(delayMillis: Int = 0): Modifier {
@@ -55,12 +83,12 @@ fun Modifier.revealOnEnter(delayMillis: Int = 0): Modifier {
     var shown by remember { mutableStateOf(false) }
     val alpha by animateFloatAsState(
         targetValue = if (shown) 1f else 0f,
-        animationSpec = tween(durationMillis = 520, delayMillis = delayMillis, easing = FastOutSlowInEasing),
+        animationSpec = tween(520, delayMillis, easing = FastOutSlowInEasing),
         label = "revealAlpha",
     )
     val ty by animateFloatAsState(
         targetValue = if (shown) 0f else 56f,
-        animationSpec = tween(durationMillis = 520, delayMillis = delayMillis, easing = FastOutSlowInEasing),
+        animationSpec = tween(520, delayMillis, easing = FastOutSlowInEasing),
         label = "revealY",
     )
     LaunchedEffect(Unit) { shown = true }
@@ -70,7 +98,7 @@ fun Modifier.revealOnEnter(delayMillis: Int = 0): Modifier {
     }
 }
 
-/** Cover artwork: asset:/// paths are decoded directly, URLs via Coil. */
+/** Cover artwork: asset:/// paths are decoded directly, everything else via Coil. */
 @Composable
 fun Artwork(
     uri: String?,
@@ -130,12 +158,12 @@ fun Artwork(
     }
 }
 
-/** Animated three-bar equalizer, like the web app's now-playing badge. */
+/** Animated three-bar equalizer. */
 @Composable
 fun EqualizerBars(
     modifier: Modifier = Modifier,
     playing: Boolean,
-    barColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.primary,
+    barColor: Color = MaterialTheme.colorScheme.primary,
 ) {
     val reduce = LocalReduceMotion.current
     val t by rememberInfiniteTransition(label = "eq").animateFloat(
@@ -152,7 +180,7 @@ fun EqualizerBars(
     }
 }
 
-private fun drawEq(scope: DrawScope, t: Float, active: Boolean, color: androidx.compose.ui.graphics.Color) {
+private fun drawEq(scope: DrawScope, t: Float, active: Boolean, color: Color) {
     with(scope) {
         val barW = size.width / 5.2f
         for (i in 0 until 3) {
@@ -165,6 +193,289 @@ private fun drawEq(scope: DrawScope, t: Float, active: Boolean, color: androidx.
                 size = Size(barW, h),
                 cornerRadius = CornerRadius(barW / 2f),
             )
+        }
+    }
+}
+
+/* ----------------------------------------------------- shared rows */
+
+/** Hover/press scale feedback shared by tappable surfaces. */
+@Composable
+private fun Modifier.pressScale(): Modifier {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val hovered by interaction.collectIsHoveredAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.972f else if (hovered) 1.014f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+        label = "pressScale",
+    )
+    return this.graphicsLayer { scaleX = scale; scaleY = scale }
+}
+
+@Composable
+fun TrackRow(
+    track: Track,
+    active: Boolean,
+    isPlaying: Boolean,
+    delayMillis: Int,
+    onClick: () -> Unit,
+    trailing: @Composable RowScope.() -> Unit = {},
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .revealOnEnter(delayMillis)
+            .pressScale()
+            .clickable(onClick = onClick),
+        colors = CardDefaults.cardColors(
+            containerColor = if (active) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+            } else {
+                MaterialTheme.colorScheme.surface
+            },
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        shape = RoundedCornerShape(18.dp),
+    ) {
+        Row(
+            modifier = Modifier.padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Artwork(track.artworkUri, modifier = Modifier.size(58.dp), cornerRadius = 13.dp)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    track.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    track.artist,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (active) {
+                EqualizerBars(
+                    modifier = Modifier.padding(horizontal = 8.dp),
+                    playing = isPlaying,
+                )
+            }
+            Text(
+                formatTime(track.durationSec.toLong()),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            trailing()
+        }
+    }
+}
+
+@Composable
+fun SectionHeader(
+    title: String,
+    subtitle: String? = null,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+) {
+    Row(
+        Modifier.fillMaxWidth().revealOnEnter(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-0.02).sp,
+            )
+            if (subtitle != null) {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (actionLabel != null && onAction != null) {
+            Text(
+                actionLabel,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(onClick = onAction)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            )
+        }
+    }
+}
+
+/** Cover card used in the horizontally scrolling, slightly overlapping rows. */
+@Composable
+fun CoverCard(
+    track: Track,
+    isPlaying: Boolean,
+    onClick: () -> Unit,
+    onLongPress: (() -> Unit)? = null,
+) {
+    Column(
+        Modifier
+            .width(150.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .pressScale()
+            .clickable(onClick = onClick),
+    ) {
+        Box(Modifier.size(150.dp)) {
+            Artwork(track.artworkUri, Modifier.fillMaxSize(), cornerRadius = 18.dp)
+            Box(
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(10.dp)
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.92f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    if (isPlaying) AppIcons.Pause else AppIcons.Play,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            track.title,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            track.artist,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+fun MoodChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(50))
+            .background(
+                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                else MaterialTheme.colorScheme.surfaceVariant
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 10.dp),
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = if (selected) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** Gradient circle with the user's initial — used for the account row. */
+@Composable
+fun Avatar(name: String?, size: Dp = 44.dp) {
+    val initial = (name?.trim()?.firstOrNull() ?: '?').uppercaseChar().toString()
+    val hue = ((name?.sumOf { it.code } ?: 0) % 6 * 52 + 340) % 360
+    Box(
+        Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        Color.hsl(hue.toFloat(), 0.52f, 0.62f),
+                        Color.hsl(((hue + 40) % 360).toFloat(), 0.48f, 0.45f),
+                    )
+                )
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            initial,
+            color = Color.White,
+            fontWeight = FontWeight.ExtraBold,
+            style = MaterialTheme.typography.titleMedium,
+        )
+    }
+}
+
+/** Animated logo used in the intro. */
+@Composable
+fun SplashLogo(size: Dp = 108.dp) {
+    val reduce = LocalReduceMotion.current
+    val t by rememberInfiniteTransition(label = "logo").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1400, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "logoT",
+    )
+    Box(
+        Modifier
+            .size(size)
+            .clip(RoundedCornerShape(size / 4))
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.primary,
+                        MaterialTheme.colorScheme.secondary,
+                    )
+                )
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(size * 0.56f)) {
+            val w = this.size.width
+            val h = this.size.height
+            val stroke = w * 0.11f
+            for (row in 0 until 3) {
+                val yBase = h * (0.28f + row * 0.22f)
+                val amp = h * (0.16f + row * 0.03f) *
+                    if (reduce) 1f else (0.65f + 0.35f * abs(sin(t * PI.toFloat() + row * 1.1f)))
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(0f, yBase)
+                    cubicTo(
+                        w * 0.18f, yBase - amp, w * 0.32f, yBase + amp, w * 0.5f, yBase
+                    )
+                    cubicTo(
+                        w * 0.68f, yBase - amp, w * 0.82f, yBase + amp, w, yBase
+                    )
+                }
+                drawPath(
+                    path = path,
+                    color = Color.White,
+                    alpha = if (row == 0) 1f else 0.55f,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(
+                        width = stroke,
+                        cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                    ),
+                )
+            }
         }
     }
 }

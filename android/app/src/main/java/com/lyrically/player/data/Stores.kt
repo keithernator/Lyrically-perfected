@@ -1,0 +1,263 @@
+package com.lyrically.player.data
+
+import android.content.Context
+import android.util.Base64
+import org.json.JSONArray
+import org.json.JSONObject
+import java.security.SecureRandom
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
+
+/**
+ * Local persistence: accounts, session, history, playlists and settings.
+ * Everything stays on-device (SharedPreferences + JSON). Passwords are stored
+ * as PBKDF2 hashes with per-user random salts — never in plain text.
+ */
+
+private fun prefs(context: Context) =
+    context.getSharedPreferences("lyrically_data", Context.MODE_PRIVATE)
+
+private fun readJson(context: Context, key: String, fallback: String = "{}"): JSONObject {
+    val raw = prefs(context).getString(key, fallback) ?: fallback
+    return try {
+        JSONObject(raw)
+    } catch (e: Exception) {
+        JSONObject()
+    }
+}
+
+private fun readJsonArr(context: Context, key: String): JSONArray {
+    val raw = prefs(context).getString(key, "[]") ?: "[]"
+    return try {
+        JSONArray(raw)
+    } catch (e: Exception) {
+        JSONArray()
+    }
+}
+
+private fun writeJson(context: Context, key: String, obj: JSONObject) {
+    prefs(context).edit().putString(key, obj.toString()).apply()
+}
+
+private fun writeJsonArr(context: Context, key: String, arr: JSONArray) {
+    prefs(context).edit().putString(key, arr.toString()).apply()
+}
+
+/* ------------------------------------------------------------- accounts */
+
+object Accounts {
+    private const val KEY = "accounts"
+    private const val SESSION = "session_user"
+    private const val ITERATIONS = 12_000
+
+    private fun hash(password: String, salt: ByteArray): String {
+        val spec = PBEKeySpec(password.toCharArray(), salt, ITERATIONS, 256)
+        val skf = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1")
+        return Base64.encodeToString(skf.generateSecret(spec).encoded, Base64.NO_WRAP)
+    }
+
+    fun register(context: Context, username: String, password: String): String? {
+        val name = username.trim()
+        if (name.length < 2) return "Username must be at least 2 characters"
+        if (password.length < 4) return "Password must be at least 4 characters"
+        val root = readJson(context, KEY)
+        if (root.has(name)) return "That username is already registered"
+        val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+        root.put(name, JSONObject().apply {
+            put("salt", Base64.encodeToString(salt, Base64.NO_WRAP))
+            put("hash", hash(password, salt))
+            put("created", System.currentTimeMillis())
+        })
+        writeJson(context, KEY, root)
+        return login(context, name, password)
+    }
+
+    fun login(context: Context, username: String, password: String): String? {
+        val name = username.trim()
+        val user = readJson(context, KEY).optJSONObject(name)
+            ?: return "No account with that username"
+        val salt = Base64.decode(user.getString("salt"), Base64.NO_WRAP)
+        if (hash(password, salt) != user.getString("hash")) return "Incorrect password"
+        prefs(context).edit().putString(SESSION, name).apply()
+        return null
+    }
+
+    fun logout(context: Context) {
+        prefs(context).edit().remove(SESSION).apply()
+    }
+
+    fun currentUser(context: Context): String? =
+        prefs(context).getString(SESSION, null)
+}
+
+/* ------------------------------------------------------------- history */
+
+object History {
+    private const val KEY = "history"
+    private const val MAX = 100
+
+    fun record(context: Context, track: Track) {
+        val arr = readJsonArr(context, KEY)
+        // De-duplicate by track id so history stays compact.
+        val kept = JSONArray()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            if (o.getJSONObject("track").optString("id") != track.id) kept.put(o)
+        }
+        kept.put(JSONObject().apply {
+            put("track", track.toJson())
+            put("playedAt", System.currentTimeMillis())
+        })
+        while (kept.length() > MAX) kept.remove(0)
+        writeJsonArr(context, KEY, kept)
+    }
+
+    fun list(context: Context): List<HistoryEntry> {
+        val arr = readJsonArr(context, KEY)
+        return (0 until arr.length()).map { i ->
+            val o = arr.getJSONObject(i)
+            HistoryEntry(Track.fromJson(o.getJSONObject("track")), o.optLong("playedAt"))
+        }.reversed()
+    }
+
+    /** Most-recently played tracks, deduplicated — feeds "Continue listening". */
+    fun recentTracks(context: Context, limit: Int = 12): List<Track> =
+        list(context).map { it.track }.distinctBy { it.id }.take(limit)
+
+    fun clear(context: Context) = writeJsonArr(context, KEY, JSONArray())
+}
+
+/* ------------------------------------------------------------- playlists */
+
+object Playlists {
+    private const val KEY = "playlists"
+
+    fun list(context: Context): List<Playlist> {
+        val arr = readJsonArr(context, KEY)
+        return (0 until arr.length()).map { i ->
+            val o = arr.getJSONObject(i)
+            Playlist(
+                id = o.getString("id"),
+                name = o.optString("name", "Playlist"),
+                tracks = trackListFromJson(o.optJSONArray("tracks") ?: JSONArray()),
+                createdAt = o.optLong("createdAt"),
+            )
+        }
+    }
+
+    fun create(context: Context, name: String): Playlist {
+        val playlist = Playlist(
+            id = "pl-${System.currentTimeMillis()}",
+            name = name.trim().ifBlank { "My playlist" },
+            tracks = emptyList(),
+            createdAt = System.currentTimeMillis(),
+        )
+        val arr = readJsonArr(context, KEY)
+        arr.put(JSONObject().apply {
+            put("id", playlist.id)
+            put("name", playlist.name)
+            put("createdAt", playlist.createdAt)
+            put("tracks", JSONArray())
+        })
+        writeJsonArr(context, KEY, arr)
+        return playlist
+    }
+
+    fun delete(context: Context, id: String) {
+        val arr = readJsonArr(context, KEY)
+        val kept = JSONArray()
+        for (i in 0 until arr.length()) {
+            if (arr.getJSONObject(i).optString("id") != id) kept.put(arr.getJSONObject(i))
+        }
+        writeJsonArr(context, KEY, kept)
+    }
+
+    fun addTrack(context: Context, playlistId: String, track: Track) {
+        val arr = readJsonArr(context, KEY)
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            if (o.optString("id") == playlistId) {
+                val tracks = o.optJSONArray("tracks") ?: JSONArray()
+                for (j in 0 until tracks.length()) {
+                    if (tracks.getJSONObject(j).optString("id") == track.id) return
+                }
+                tracks.put(track.toJson())
+                o.put("tracks", tracks)
+                break
+            }
+        }
+        writeJsonArr(context, KEY, arr)
+    }
+
+    fun removeTrack(context: Context, playlistId: String, trackId: String) {
+        val arr = readJsonArr(context, KEY)
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            if (o.optString("id") == playlistId) {
+                val tracks = o.optJSONArray("tracks") ?: JSONArray()
+                val kept = JSONArray()
+                for (j in 0 until tracks.length()) {
+                    val t = tracks.getJSONObject(j)
+                    if (t.optString("id") != trackId) kept.put(t)
+                }
+                o.put("tracks", kept)
+                break
+            }
+        }
+        writeJsonArr(context, KEY, arr)
+    }
+}
+
+/* ------------------------------------------------------------- settings */
+
+object Settings {
+    private const val KEY = "settings"
+
+    private data class Keys(
+        val youtubeApiKey: String = "",
+        val spotifyClientId: String = "",
+        val spotifyClientSecret: String = "",
+        val bgImageFile: String = "",
+        val bgOpacity: Float = 0.18f,
+    )
+
+    private fun load(context: Context): Keys {
+        val o = readJson(context, KEY)
+        return Keys(
+            youtubeApiKey = o.optString("youtubeApiKey", ""),
+            spotifyClientId = o.optString("spotifyClientId", ""),
+            spotifyClientSecret = o.optString("spotifyClientSecret", ""),
+            bgImageFile = o.optString("bgImageFile", ""),
+            bgOpacity = o.optDouble("bgOpacity", 0.18).toFloat(),
+        )
+    }
+
+    private fun save(context: Context, keys: Keys) = writeJson(context, KEY, JSONObject().apply {
+        put("youtubeApiKey", keys.youtubeApiKey)
+        put("spotifyClientId", keys.spotifyClientId)
+        put("spotifyClientSecret", keys.spotifyClientSecret)
+        put("bgImageFile", keys.bgImageFile)
+        put("bgOpacity", keys.bgOpacity.toDouble())
+    })
+
+    fun youtubeApiKey(context: Context): String = load(context).youtubeApiKey
+    fun spotifyClientId(context: Context): String = load(context).spotifyClientId
+    fun spotifyClientSecret(context: Context): String = load(context).spotifyClientSecret
+    fun bgImageFile(context: Context): String = load(context).bgImageFile
+    fun bgOpacity(context: Context): Float = load(context).bgOpacity
+
+    fun setYoutubeApiKey(context: Context, v: String) =
+        save(context, load(context).copy(youtubeApiKey = v.trim()))
+
+    fun setSpotifyClientId(context: Context, v: String) =
+        save(context, load(context).copy(spotifyClientId = v.trim()))
+
+    fun setSpotifyClientSecret(context: Context, v: String) =
+        save(context, load(context).copy(spotifyClientSecret = v.trim()))
+
+    fun setBgImageFile(context: Context, v: String) =
+        save(context, load(context).copy(bgImageFile = v))
+
+    fun setBgOpacity(context: Context, v: Float) =
+        save(context, load(context).copy(bgOpacity = v))
+}

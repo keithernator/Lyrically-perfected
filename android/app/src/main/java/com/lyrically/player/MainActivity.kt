@@ -1,46 +1,58 @@
 package com.lyrically.player
 
 import android.Manifest
-import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallFloatingActionButton
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -48,27 +60,50 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.session.MediaController
+import coil.compose.AsyncImage
+import com.lyrically.player.data.Accounts
+import com.lyrically.player.data.Backgrounds
 import com.lyrically.player.data.Downloader
+import com.lyrically.player.data.History
 import com.lyrically.player.data.Library
+import com.lyrically.player.data.LocalMedia
+import com.lyrically.player.data.Playlists
+import com.lyrically.player.data.SearchRepository
+import com.lyrically.player.data.Settings
 import com.lyrically.player.data.SortMode
 import com.lyrically.player.data.Track
 import com.lyrically.player.player.buildController
 import com.lyrically.player.player.playTracks
 import com.lyrically.player.player.rememberPlayerState
 import com.lyrically.player.ui.AppIcons
-import com.lyrically.player.ui.LibraryScreen
-import com.lyrically.player.ui.LocalReduceMotion
+import com.lyrically.player.ui.Artwork
+import com.lyrically.player.ui.Avatar
 import com.lyrically.player.ui.LyricallyTheme
 import com.lyrically.player.ui.MiniPlayer
 import com.lyrically.player.ui.PlayerSheet
-import com.lyrically.player.ui.SearchScreen
+import com.lyrically.player.ui.SplashLogo
+import com.lyrically.player.ui.TrackRow
+import com.lyrically.player.ui.revealOnEnter
+import com.lyrically.player.ui.screens.AccountScreen
+import com.lyrically.player.ui.screens.HistoryScreen
+import com.lyrically.player.ui.screens.HomeScreen
+import com.lyrically.player.ui.screens.LibraryScreen
+import com.lyrically.player.ui.screens.PlaylistsScreen
+import com.lyrically.player.ui.screens.SearchScreen
+import com.lyrically.player.ui.screens.SettingsScreen
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
 
@@ -82,16 +117,10 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            var darkTheme by remember {
-                mutableStateOf(
-                    LyricallyApp.prefs.getBoolean(
-                        "dark_theme",
-                        resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
-                            Configuration.UI_MODE_NIGHT_YES,
-                    )
-                )
+            var darkTheme by rememberSaveable {
+                mutableStateOf(LyricallyApp.prefs.getBoolean("dark_theme", true))
             }
-            var reduceMotion by remember {
+            var reduceMotion by rememberSaveable {
                 mutableStateOf(LyricallyApp.prefs.getBoolean("reduce_motion", false))
             }
 
@@ -120,6 +149,8 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/* ============================================================ root */
+
 @Composable
 private fun AppRoot(
     controller: MediaController?,
@@ -130,25 +161,62 @@ private fun AppRoot(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val reduce = LocalReduceMotion.current
 
-    var tab by rememberSaveable { mutableStateOf(0) }
-    var sortModeName by rememberSaveable { mutableStateOf(SortMode.FEATURED.name) }
-    val sortMode = SortMode.valueOf(sortModeName)
-    var sheetOpen by rememberSaveable { mutableStateOf(false) }
+    /* ---------- animated intro ---------- */
+    var showIntro by rememberSaveable { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(2000)
+        showIntro = false
+    }
+
+    /* ---------- navigation ---------- */
+    var screen by rememberSaveable { mutableStateOf("home") }
+    var seeAllKind by rememberSaveable { mutableStateOf("") }
+    var seeAllTitle by rememberSaveable { mutableStateOf("") }
+    var openPlaylistId by rememberSaveable { mutableStateOf("") }
+    var menuOpen by remember { mutableStateOf(false) }
+
+    /* ---------- account + data ---------- */
+    var sessionUser by rememberSaveable { mutableStateOf(Accounts.currentUser(context)) }
+    var dataVersion by remember { mutableIntStateOf(0) }
+    val playlists = remember(dataVersion) { Playlists.list(context) }
+    val history = remember(dataVersion) { History.list(context) }
+    val continueListening = remember(dataVersion) { History.recentTracks(context) }
 
     val offlineTracks by LyricallyApp.offlineTracks.collectAsStateWithLifecycle()
+    val settingsVersion by LyricallyApp.settingsVersion.collectAsStateWithLifecycle()
+    var localTracks by remember { mutableStateOf<List<Track>>(emptyList()) }
+    var scanning by remember { mutableStateOf(false) }
     val bundled = remember { Library.bundled() }
-    val libraryTracks = remember(offlineTracks) { bundled + offlineTracks }
+    val libraryTracks = remember(offlineTracks, localTracks) { bundled + localTracks + offlineTracks }
 
-    // The queue currently loaded into the player (keeps the UI in sync even
-    // when playback advances from the notification).
+    var trending by remember { mutableStateOf<List<Track>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        trending = SearchRepository.trendingAllTime() +
+            SearchRepository.trendingYouTube(context)
+    }
+    val recommendations = remember(dataVersion, trending, libraryTracks) {
+        SearchRepository.recommend(History.list(context), trending + libraryTracks)
+    }
+
+    /* ---------- player ---------- */
     var queue by remember { mutableStateOf<List<Track>>(emptyList()) }
     val playerState = rememberPlayerState(controller)
     val current = queue.getOrNull(playerState.currentIndex)
+    var sheetOpen by rememberSaveable { mutableStateOf(false) }
+    var addToPlaylistTrack by remember { mutableStateOf<Track?>(null) }
 
     val downloading = remember { mutableStateOf(setOf<String>()) }
     val downloadedIds = remember(offlineTracks) { offlineTracks.map { it.id }.toSet() }
+
+    fun playQueue(list: List<Track>, index: Int) {
+        val t = list.getOrNull(index) ?: return
+        queue = list
+        controller?.let { playTracks(it, list, index) }
+        History.record(context, t)
+        dataVersion++
+        sheetOpen = true
+    }
 
     fun download(t: Track) {
         if (t.id in downloading.value || t.id in downloadedIds) return
@@ -160,223 +228,711 @@ private fun AppRoot(
         }
     }
 
-    val libraryState = rememberLazyListState()
-    val searchState = rememberLazyListState()
-
-    val scrollProgress by remember {
-        derivedStateOf {
-            val s = if (tab == 0) libraryState else searchState
-            val total = s.layoutInfo.totalItemsCount
-            if (total <= 1) 0f
-            else (s.firstVisibleItemIndex + s.firstVisibleItemScrollOffset / 1200f) / (total - 1)
+    fun scanLocal() {
+        if (scanning) return
+        scope.launch {
+            scanning = true
+            localTracks = withContext(Dispatchers.IO) { LocalMedia.scan(context) }
+            scanning = false
         }
+    }
+
+    fun nav(tag: String) {
+        menuOpen = false
+        if (tag == "playlists") openPlaylistId = ""
+        screen = tag
+    }
+
+    /* ---------- list states (one per screen) ---------- */
+    val homeList = rememberLazyListState()
+    val searchList = rememberLazyListState()
+    val libraryList = rememberLazyListState()
+    val subList = rememberLazyListState()
+
+    val activeListState = when (screen) {
+        "home" -> homeList
+        "search" -> searchList
+        "library" -> libraryList
+        else -> subList
     }
     val showBackToTop by remember {
         derivedStateOf {
-            libraryState.firstVisibleItemIndex > 1 || libraryState.firstVisibleItemScrollOffset > 700
+            activeListState.firstVisibleItemIndex > 1 ||
+                activeListState.firstVisibleItemScrollOffset > 700
         }
     }
 
-    Scaffold(
-        topBar = {
-            LyricallyTopBar(
-                tab = tab,
-                onTab = { tab = it },
-                sortMode = sortMode,
-                onSort = { sortModeName = it.name },
-                darkTheme = darkTheme,
-                reduceMotion = reduceMotion,
-                onToggleTheme = onToggleTheme,
-                onToggleMotion = onToggleMotion,
-                scrollProgress = { scrollProgress },
+    /* ============================ UI ============================ */
+
+    Box(Modifier.fillMaxSize()) {
+        /* blurry, transparent user background */
+        val bgFile = remember(settingsVersion) { Backgrounds.file(context) }
+        if (bgFile != null) {
+            AsyncImage(
+                model = bgFile,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alpha = Settings.bgOpacity(context),
+                modifier = Modifier.fillMaxSize(),
             )
-        },
-        bottomBar = {
-            if (queue.isNotEmpty()) {
-                MiniPlayer(
-                    state = playerState,
-                    track = current,
-                    onExpand = { sheetOpen = true },
-                    onPlayPause = {
-                        if (playerState.isPlaying) controller?.pause() else controller?.play()
-                    },
-                    onNext = { controller?.seekToNext() },
-                )
-            }
-        },
-        floatingActionButton = {
-            if (tab == 0) {
-                AnimatedVisibility(
-                    visible = showBackToTop,
-                    enter = scaleIn() + fadeIn(),
-                    exit = scaleOut() + fadeOut(),
-                ) {
-                    SmallFloatingActionButton(
-                        onClick = {
-                            scope.launch {
-                                if (reduce) libraryState.scrollToItem(0)
-                                else libraryState.animateScrollToItem(0)
+        }
+
+        if (showIntro) {
+            IntroScreen()
+        } else {
+            Scaffold(
+                topBar = {
+                    AppTopBar(
+                        screen = screen,
+                        sessionUser = sessionUser,
+                        menuOpen = menuOpen,
+                        onMenuToggle = { menuOpen = !menuOpen },
+                        onBack = {
+                            when (screen) {
+                                "playlists" -> if (openPlaylistId.isNotEmpty()) openPlaylistId = ""
+                                else -> nav("home")
                             }
                         },
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                    )
+                },
+                bottomBar = {
+                    Column(
+                        Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Icon(AppIcons.ArrowUp, contentDescription = "Back to top")
+                        if (queue.isNotEmpty()) {
+                            MiniPlayer(
+                                state = playerState,
+                                track = current,
+                                onExpand = { sheetOpen = true },
+                                onPlayPause = {
+                                    if (playerState.isPlaying) controller?.pause() else controller?.play()
+                                },
+                                onNext = { controller?.seekToNext() },
+                                onPrev = { controller?.seekToPrevious() },
+                            )
+                        }
+                        BottomNav(
+                            current = screen,
+                            onSelect = { nav(it) },
+                        )
+                    }
+                },
+                floatingActionButton = {
+                    AnimatedVisibility(
+                        visible = showBackToTop,
+                        enter = scaleIn() + fadeIn(),
+                        exit = fadeOut(),
+                    ) {
+                        SmallFloatingActionButton(
+                            onClick = {
+                                scope.launch {
+                                    activeListState.scrollToItem(0)
+                                }
+                            },
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                        ) {
+                            Icon(AppIcons.ArrowUp, contentDescription = "Back to top")
+                        }
+                    }
+                },
+                containerColor = Color.Transparent,
+            ) { padding ->
+                AnimatedContent(
+                    targetState = screen,
+                    transitionSpec = {
+                        fadeIn(tween(240)) togetherWith fadeOut(tween(160))
+                    },
+                    label = "screen",
+                    modifier = Modifier.padding(padding),
+                ) { tag ->
+                    when (tag) {
+                        "home" -> HomeScreen(
+                            trending = trending,
+                            recommendations = recommendations,
+                            continueListening = continueListening,
+                            libraryTracks = libraryTracks,
+                            currentTrackId = current?.id,
+                            isPlaying = playerState.isPlaying,
+                            listState = homeList,
+                            onPlayQueue = ::playQueue,
+                            onSeeAll = { kind ->
+                                when (kind) {
+                                    "history" -> nav("history")
+                                    "library" -> nav("library")
+                                    else -> {
+                                        seeAllKind = kind
+                                        seeAllTitle =
+                                            if (kind == "trending") "Trending all-time" else "For you"
+                                        nav("seeall")
+                                    }
+                                }
+                            },
+                        )
+
+                        "search" -> SearchScreen(
+                            listState = searchList,
+                            currentTrackId = current?.id,
+                            isPlaying = playerState.isPlaying,
+                            downloadedIds = downloadedIds,
+                            downloadingIds = downloading.value,
+                            onPlayQueue = ::playQueue,
+                            onDownload = ::download,
+                            onOpenSettings = { nav("settings") },
+                        )
+
+                        "library" -> LibraryScreen(
+                            tracks = libraryTracks,
+                            listState = libraryList,
+                            currentTrackId = current?.id,
+                            isPlaying = playerState.isPlaying,
+                            downloadedIds = downloadedIds,
+                            downloadingIds = downloading.value,
+                            scanning = scanning,
+                            onPlayQueue = ::playQueue,
+                            onDownload = ::download,
+                            onScanLocal = ::scanLocal,
+                            onOpenPlaylists = { nav("playlists") },
+                        )
+
+                        "playlists" -> PlaylistsScreen(
+                            listState = subList,
+                            playlists = playlists,
+                            openPlaylistId = openPlaylistId.ifBlank { null },
+                            currentTrackId = current?.id,
+                            isPlaying = playerState.isPlaying,
+                            onPlayQueue = ::playQueue,
+                            onCreate = {
+                                Playlists.create(context, it)
+                                dataVersion++
+                            },
+                            onDelete = {
+                                Playlists.delete(context, it)
+                                openPlaylistId = ""
+                                dataVersion++
+                            },
+                            onRemoveTrack = { plId, tId ->
+                                Playlists.removeTrack(context, plId, tId)
+                                dataVersion++
+                            },
+                            onOpenPlaylist = { openPlaylistId = it ?: "" },
+                        )
+
+                        "history" -> HistoryScreen(
+                            listState = subList,
+                            history = history,
+                            currentTrackId = current?.id,
+                            onPlayQueue = ::playQueue,
+                            onClear = {
+                                History.clear(context)
+                                dataVersion++
+                            },
+                        )
+
+                        "settings" -> SettingsScreen(
+                            listState = subList,
+                            darkTheme = darkTheme,
+                            reduceMotion = reduceMotion,
+                            onToggleTheme = onToggleTheme,
+                            onToggleMotion = onToggleMotion,
+                            onBackgroundChanged = { LyricallyApp.bumpSettings() },
+                        )
+
+                        "account" -> AccountScreen(
+                            listState = subList,
+                            sessionUser = sessionUser,
+                            onAuthChanged = { sessionUser = Accounts.currentUser(context) },
+                        )
+
+                        "news" -> InfoScreen(
+                            "News From Developers",
+                            "v0.2.0 — the big one\n\n" +
+                                "• ArchiveTune-inspired refresh: warm dark palette, overlapping " +
+                                "cards, floating mini player\n" +
+                                "• Accounts: register / log in (stored locally, hashed)\n" +
+                                "• History + Continue listening + For-you recommendations\n" +
+                                "• Playlists\n" +
+                                "• Spotify + YouTube search backends (your own keys)\n" +
+                                "• On-device song scanning\n" +
+                                "• Lyrics on every song (LRCLIB + bundled)\n" +
+                                "• Blurry photo background, animated intro\n" +
+                                "• Bug fixes: rotation losing search, offline artwork, " +
+                                "duplicate list keys",
+                        )
+
+                        "releases" -> InfoScreen(
+                            "New Releases",
+                            "v0.2.0 (current)\n" +
+                                "Full redesign + accounts, playlists, history, lyrics, " +
+                                "YouTube/Spotify integrations, local songs, animated intro.\n\n" +
+                                "v0.1.0\n" +
+                                "First Android build: player, offline mode, online search.",
+                        )
+
+                        "seeall" -> SeeAllScreen(
+                            listState = subList,
+                            title = seeAllTitle,
+                            tracks = when (seeAllKind) {
+                                "trending" -> trending
+                                else -> recommendations
+                            },
+                            currentTrackId = current?.id,
+                            isPlaying = playerState.isPlaying,
+                            onPlayQueue = ::playQueue,
+                        )
+
+                        else -> HomeScreen(
+                            trending = trending,
+                            recommendations = recommendations,
+                            continueListening = continueListening,
+                            libraryTracks = libraryTracks,
+                            currentTrackId = current?.id,
+                            isPlaying = playerState.isPlaying,
+                            listState = homeList,
+                            onPlayQueue = ::playQueue,
+                            onSeeAll = { nav("history") },
+                        )
                     }
                 }
             }
-        },
-    ) { padding ->
-        Column(Modifier.padding(padding)) {
-            when (tab) {
-                0 -> LibraryScreen(
-                    tracks = libraryTracks,
-                    sortMode = sortMode,
-                    listState = libraryState,
-                    currentTrackId = current?.id,
-                    isPlaying = playerState.isPlaying,
-                    downloadedIds = downloadedIds,
-                    downloadingIds = downloading.value,
-                    onPlayQueue = { list, i ->
-                        queue = list
-                        controller?.let { playTracks(it, list, i) }
-                    },
-                    onDownload = ::download,
-                )
 
-                else -> SearchScreen(
-                    listState = searchState,
-                    currentTrackId = current?.id,
-                    isPlaying = playerState.isPlaying,
-                    downloadedIds = downloadedIds,
-                    downloadingIds = downloading.value,
-                    onPlayQueue = { list, i ->
-                        queue = list
-                        controller?.let { playTracks(it, list, i) }
-                    },
-                    onDownload = ::download,
-                )
+            /* ---------------- animated ••• menu ---------------- */
+            AnimatedVisibility(
+                visible = menuOpen,
+                enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.92f) +
+                    slideInVertically(tween(220)) { -it / 6 },
+                exit = fadeOut(tween(140)),
+            ) {
+                Box(Modifier.fillMaxSize()) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.38f))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                            ) { menuOpen = false },
+                    )
+                    MenuPanel(
+                        sessionUser = sessionUser,
+                        onProfile = { nav("account") },
+                        onReleases = { nav("releases") },
+                        onNews = { nav("news") },
+                        onHistory = { nav("history") },
+                        onSettings = { nav("settings") },
+                        modifier = Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 12.dp),
+                    )
+                }
             }
         }
     }
 
-    if (sheetOpen && queue.isNotEmpty()) {
+    /* ---------- full player sheet ---------- */
+    if (sheetOpen && queue.isNotEmpty() && controller != null) {
         PlayerSheet(
             track = current,
             state = playerState,
-            controller = controller ?: return,
+            controller = controller,
             downloadedIds = downloadedIds,
             downloadingIds = downloading.value,
             onDownload = ::download,
+            onAddToPlaylist = { addToPlaylistTrack = it },
+            onOpenExternal = { t ->
+                t.webUri?.let { uri ->
+                    runCatching {
+                        context.startActivity(
+                            android.content.Intent(
+                                android.content.Intent.ACTION_VIEW,
+                                android.net.Uri.parse(uri)
+                            )
+                        )
+                    }
+                }
+            },
             onDismiss = { sheetOpen = false },
+        )
+    }
+
+    /* ---------- add-to-playlist dialog ---------- */
+    addToPlaylistTrack?.let { track ->
+        AlertDialog(
+            onDismissRequest = { addToPlaylistTrack = null },
+            title = { Text("Add to playlist") },
+            text = {
+                Column(
+                    Modifier
+                        .height(280.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    playlists.forEach { p ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    Playlists.addTrack(context, p.id, track)
+                                    dataVersion++
+                                    addToPlaylistTrack = null
+                                }
+                                .padding(vertical = 12.dp, horizontal = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                AppIcons.MusicNote,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column {
+                                Text(p.name, fontWeight = FontWeight.Bold)
+                                Text(
+                                    "${p.tracks.size} songs",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(onClick = {
+                        val p = Playlists.create(context, "My playlist")
+                        Playlists.addTrack(context, p.id, track)
+                        dataVersion++
+                        addToPlaylistTrack = null
+                    }) {
+                        Icon(AppIcons.Plus, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("New playlist")
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { addToPlaylistTrack = null }) { Text("Close") }
+            },
         )
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/* ============================================================ intro */
+
 @Composable
-private fun LyricallyTopBar(
-    tab: Int,
-    onTab: (Int) -> Unit,
-    sortMode: SortMode,
-    onSort: (SortMode) -> Unit,
-    darkTheme: Boolean,
-    reduceMotion: Boolean,
-    onToggleTheme: () -> Unit,
-    onToggleMotion: () -> Unit,
-    scrollProgress: () -> Float,
+private fun IntroScreen() {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            SplashLogo(size = 112.dp)
+            Spacer(Modifier.height(22.dp))
+            Text(
+                "Lyrically",
+                style = MaterialTheme.typography.headlineLarge,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-0.03).sp,
+            )
+            Text(
+                "music, perfected",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                letterSpacing = 0.18.sp,
+            )
+        }
+    }
+}
+
+/* ============================================================ top bar + menu */
+
+@Composable
+private fun AppTopBar(
+    screen: String,
+    sessionUser: String?,
+    menuOpen: Boolean,
+    onMenuToggle: () -> Unit,
+    onBack: () -> Unit,
 ) {
-    Column {
-        TopAppBar(
-            title = {
-                Column {
+    val rootScreen = screen == "home" || screen == "search" || screen == "library"
+    val title = when (screen) {
+        "home" -> "Lyrically"
+        "search" -> "Search"
+        "library" -> "Library"
+        "playlists" -> "Playlists"
+        "history" -> "History"
+        "settings" -> "Settings"
+        "account" -> "Account"
+        "news" -> "News From Developers"
+        "releases" -> "New Releases"
+        else -> "Browse"
+    }
+
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (rootScreen) {
+            SplashLogo(size = 40.dp)
+            Spacer(Modifier.width(12.dp))
+            Text(
+                title,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-0.02).sp,
+            )
+        } else {
+            IconButton(onClick = onBack) {
+                Icon(AppIcons.ArrowLeft, contentDescription = "Back")
+            }
+            Spacer(Modifier.width(6.dp))
+            Text(
+                title,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-0.02).sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.weight(1f))
+        if (rootScreen) {
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
+                    .clickable(onClick = onMenuToggle),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "•••",
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 16.sp,
+                    color = if (menuOpen) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                // small notification dot like the reference design
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(9.dp)
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MenuPanel(
+    sessionUser: String?,
+    onProfile: () -> Unit,
+    onReleases: () -> Unit,
+    onNews: () -> Unit,
+    onHistory: () -> Unit,
+    onSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        modifier = modifier.width(290.dp),
+        shape = RoundedCornerShape(22.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Column(Modifier.padding(10.dp)) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable(onClick = onProfile)
+                    .padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Avatar(sessionUser, size = 46.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
                     Text(
-                        "Lyrically",
+                        sessionUser ?: "Guest",
                         fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = (-0.02).sp,
+                        style = MaterialTheme.typography.titleMedium,
                     )
                     Text(
-                        "perfected",
-                        style = MaterialTheme.typography.labelSmall,
-                        letterSpacing = 0.14.sp,
+                        if (sessionUser != null) "View profile" else "Log in or register",
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            },
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = MaterialTheme.colorScheme.background,
-            ),
-            actions = {
-                var sortOpen by remember { mutableStateOf(false) }
-                var settingsOpen by remember { mutableStateOf(false) }
+                Icon(AppIcons.ChevronRight, contentDescription = null)
+            }
+            HorizontalDivider(Modifier.padding(vertical = 6.dp))
+            MenuItem("New releases", AppIcons.Star, onClick = onReleases)
+            MenuItem("News From Developers", AppIcons.Lines, badge = true, onClick = onNews)
+            MenuItem("History", AppIcons.Clock, onClick = onHistory)
+            MenuItem("Settings", AppIcons.Gear, onClick = onSettings)
+        }
+    }
+}
 
-                androidx.compose.foundation.layout.Box {
-                    TextButton(onClick = { sortOpen = true }) {
-                        Icon(AppIcons.Sort, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Sort")
-                    }
-                    DropdownMenu(expanded = sortOpen, onDismissRequest = { sortOpen = false }) {
-                        SortMode.entries.forEach { m ->
-                            DropdownMenuItem(
-                                text = { Text(m.label) },
-                                trailingIcon = {
-                                    if (m == sortMode) Icon(AppIcons.Check, contentDescription = null)
-                                },
-                                onClick = {
-                                    onSort(m)
-                                    sortOpen = false
-                                },
-                            )
-                        }
-                    }
-                }
-
-                androidx.compose.foundation.layout.Box {
-                    TextButton(onClick = { settingsOpen = true }) {
-                        Text("Settings")
-                    }
-                    DropdownMenu(expanded = settingsOpen, onDismissRequest = { settingsOpen = false }) {
-                        DropdownMenuItem(
-                            text = { Text(if (darkTheme) "Light mode" else "Dark mode") },
-                            onClick = {
-                                onToggleTheme()
-                                settingsOpen = false
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = {
-                                Text(if (reduceMotion) "Animations: off" else "Animations: on")
-                            },
-                            onClick = {
-                                onToggleMotion()
-                                settingsOpen = false
-                            },
-                        )
-                    }
-                }
-            },
-        )
-
-        TabRow(selectedTabIndex = tab) {
-            Tab(
-                selected = tab == 0,
-                onClick = { onTab(0) },
-                text = { Text("Library") },
-                icon = { Icon(AppIcons.MusicNote, contentDescription = null, modifier = Modifier.size(18.dp)) },
-            )
-            Tab(
-                selected = tab == 1,
-                onClick = { onTab(1) },
-                text = { Text("Search") },
-                icon = { Icon(AppIcons.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+@Composable
+private fun MenuItem(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, badge: Boolean = false, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.width(14.dp))
+        Text(label, fontWeight = FontWeight.SemiBold, Modifier.weight(1f))
+        if (badge) {
+            Box(
+                Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary),
             )
         }
+    }
+}
 
-        LinearProgressIndicator(
-            progress = scrollProgress,
-            modifier = Modifier.fillMaxWidth().height(2.dp),
-            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+/* ============================================================ bottom nav */
+
+@Composable
+private fun BottomNav(current: String, onSelect: (String) -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = 12.dp,
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+        ) {
+            NavItem("home", "Home", AppIcons.Home, current == "home") { onSelect("home") }
+            NavItem("search", "Search", AppIcons.Search, current == "search") { onSelect("search") }
+            NavItem("library", "Library", AppIcons.Grid, current == "library") { onSelect("library") }
+        }
+    }
+}
+
+@Composable
+private fun NavItem(
+    tag: String,
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 6.dp),
+    ) {
+        Box(
+            Modifier
+                .clip(RoundedCornerShape(12.dp))
+                .background(
+                    if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                    else Color.Transparent
+                )
+                .padding(horizontal = 14.dp, vertical = 4.dp),
+        ) {
+            Icon(
+                icon,
+                contentDescription = label,
+                tint = if (selected) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+/* ============================================================ simple screens */
+
+@Composable
+private fun InfoScreen(title: String, body: String) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+    ) {
+        Card(
+            Modifier.fillMaxWidth().revealOnEnter(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            shape = RoundedCornerShape(20.dp),
+        ) {
+            Column(Modifier.padding(20.dp)) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.02).sp,
+                )
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    body,
+                    style = MaterialTheme.typography.bodyMedium,
+                    lineHeight = 22.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SeeAllScreen(
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    title: String,
+    tracks: List<Track>,
+    currentTrackId: String?,
+    isPlaying: Boolean,
+    onPlayQueue: (List<Track>, Int) -> Unit,
+) {
+    androidx.compose.foundation.lazy.LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+            start = 16.dp, end = 16.dp, top = 8.dp, bottom = 140.dp
+        ),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item(key = "head") {
+            Text(
+                title,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.revealOnEnter(),
+            )
+        }
+        androidx.compose.foundation.lazy.itemsIndexed(
+            tracks, key = { _, t -> t.id }
+        ) { i, t ->
+            TrackRow(
+                track = t,
+                active = t.id == currentTrackId,
+                isPlaying = isPlaying,
+                delayMillis = (i % 6) * 60,
+                onClick = { onPlayQueue(tracks, i) },
+            )
+        }
     }
 }

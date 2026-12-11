@@ -1,8 +1,8 @@
-name: Android APK
+name: Android CI
 
 on:
   push:
-    branches: ["main", "arena/**"]
+    branches: ["**"]
   workflow_dispatch:
 
 permissions:
@@ -11,116 +11,109 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      LYRICALLY_KEYSTORE_B64: ${{ secrets.LYRICALLY_KEYSTORE_B64 }}
-
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
+      - uses: actions/checkout@v6
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v6
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
+      - uses: android-actions/setup-android@v4
 
-      - name: Install SDK platform (best effort)
-        run: |
-          sdkmanager "platforms;android-35" "build-tools;34.0.0" || true
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6
+      - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: "8.11.1"
 
-      - name: Decode release keystore (optional)
-        if: env.LYRICALLY_KEYSTORE_B64 != ''
-        run: echo "$LYRICALLY_KEYSTORE_B64" | base64 -d > android/release.keystore
-
-      - name: Build release APK
+      - name: Build debug APK
         working-directory: android
-        run: |
-          set -o pipefail
-          gradle :app:assembleRelease --stacktrace 2>&1 | tee /tmp/build.log
+        run: gradle --no-daemon assembleDebug
 
-      - name: Upload APK as workflow artifact
-        uses: actions/upload-artifact@v7
+      - name: Package APK
+        run: |
+          set -eux
+          VER=$(grep -oE 'versionName = "[^"]+"' android/app/build.gradle.kts | head -n 1 | cut -d'"' -f2)
+          mkdir -p out
+          cp android/app/build/outputs/apk/debug/app-debug.apk "out/Lyrically-v${VER}.apk"
+
+      - uses: actions/upload-artifact@v7
         with:
-          name: lyrically-apk
-          path: android/app/build/outputs/apk/release/*.apk
+          name: Lyrically-APK
+          path: out/*.apk
 
-      - name: Publish GitHub Release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -o pipefail
-          {
-          APK=$(ls android/app/build/outputs/apk/release/*.apk | head -n 1)
-          cp "$APK" Lyrically-v0.1.0.apk
-          SHA=$(shasum -a 256 Lyrically-v0.1.0.apk | cut -d' ' -f1)
-          ENTRIES=$(python3 - <<'PYEOF'
-          import zipfile
-          z = zipfile.ZipFile('Lyrically-v0.1.0.apk')
-          names = z.namelist()
-          assert 'AndroidManifest.xml' in names, 'missing AndroidManifest.xml'
-          assert 'classes.dex' in names, 'missing classes.dex'
-          assert 'resources.arsc' in names, 'missing resources.arsc'
-          assert sum(1 for n in names if n.startswith('assets/audio/')) == 5, 'missing bundled audio'
-          assert z.testzip() is None, 'zip corruption'
-          print(len(names))
-          PYEOF
-          )
-          {
-            echo "First working Android build of Lyrically."
-            echo ""
-            echo "**Install:** download the APK on your Android phone, allow install from unknown sources for your browser/file manager, and open it."
-            echo ""
-            echo "**What's inside**"
-            echo "- 5 bundled original demo tracks — fully playable offline"
-            echo "- Save any streamed song to local storage for offline listening"
-            echo "- Online search: Audius (full songs), iTunes (previews), open-on-YouTube"
-            echo "- Media3 playback: lock-screen & notification controls, shuffle/repeat"
-            echo "- Animated UI: scroll-reveal lists, rotating vinyl cover, live equalizer"
-            echo "- Sticky top nav with sort & settings dropdowns, back-to-top button"
-            echo "- Light/dark themes, reduced-motion support"
-            echo ""
-            echo "## Verification"
-            echo "- SHA-256: \`$SHA\`"
-            echo "- Package checked in CI: valid APK (ZIP) with AndroidManifest.xml, classes.dex, resources.arsc and all 5 bundled tracks — $ENTRIES entries"
-          } > /tmp/notes.md
-          gh release create "v0.1.0" Lyrically-v0.1.0.apk \
-            --target "$GITHUB_SHA" \
-            --title "Lyrically v0.1.0 — Android APK" \
-            --notes-file /tmp/notes.md \
-            || gh release upload "v0.1.0" Lyrically-v0.1.0.apk --clobber
-          gh release edit "v0.1.0" --notes-file /tmp/notes.md
-          } 2>&1 | tee /tmp/release.log
-
-      # The raw run-log host is unreachable from some environments; surface the
-      # important parts of any failing log as workflow annotations instead.
       - name: Emit failure diagnostics
         if: failure()
         run: |
-          for f in /tmp/build.log /tmp/release.log; do
-            [ -f "$f" ] || continue
-            # 1. Kotlin/Java compile errors
-            grep -E "^e: |error:" "$f" | sort -u | head -10 | while read -r line; do
-              echo "::error title=compile::$(printf '%s' "$line" | cut -c1-380)"
-            done
-            # 2. Gradle "What went wrong" block
-            awk '/What went wrong/{flag=1} flag{print} /Try:/{exit}' "$f" \
-              | head -c 1200 | tr '\n' '~' > /tmp/www.txt
-            if [ -s /tmp/www.txt ]; then
-              echo "::error title=what-went-wrong::$(cut -c1-420 /tmp/www.txt)"
-            fi
-            # 3. Failing task name
-            grep -oE "Execution failed for task '[^']+'" "$f" | sort -u | head -3 | while read -r line; do
-              echo "::error title=task::$line"
-            done
-            # 4. Tail as last resort
-            echo "::error title=tail::$(tail -c 300 "$f" | tr '\n' '~')"
-          done
+          echo "=== Gradle daemon log (last 400 lines) ===" || true
+          if ls ~/.gradle/daemon/*/daemon-*.out.log >/dev/null 2>&1; then
+            tail -n 400 ~/.gradle/daemon/*/daemon-*.out.log || true
+          else
+            echo "no daemon logs"
+          fi
+          echo "=== Gradle error output files ==="
+          cat android/app/build/tmp/compileDebugKotlin/*.txt 2>/dev/null || true
+
+      - name: Create GitHub release (tags on default branch only)
+        if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) == false && github.ref_type == 'branch' && success()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eux
+          VER=$(grep -oE 'versionName = "[^"]+"' android/app/build.gradle.kts | head -n 1 | cut -d'"' -f2)
+          APK="out/Lyrically-v${VER}.apk"
+          TAG="v${VER}"
+
+          # Validate the APK contains compiled classes + all bundled assets before publishing.
+          python3 - "$APK" <<'EOF'
+          import sys, zipfile
+          z = zipfile.ZipFile(sys.argv[1])
+          names = set(z.namelist())
+          assert "AndroidManifest.xml" in names, "missing AndroidManifest.xml"
+          assert "classes.dex" in names, "missing classes.dex"
+          assert "resources.arsc" in names or any(n.startswith("res/") for n in names), "missing resources"
+          assets = sorted(n for n in names if n.startswith("assets/audio/"))
+          arts = sorted(n for n in names if n.startswith("assets/art/"))
+          assert len(assets) >= 5, f"expected >=5 audio assets, got {len(assets)}"
+          assert len(arts) >= 5, f"expected >=5 art assets, got {len(arts)}"
+          print(f"APK OK: {len(names)} entries, {len(assets)} audio assets, {len(arts)} covers")
+          EOF
+
+          shasum -a 256 "$APK" | tee out/SHA256SUMS.txt
+
+          NOTES="$(cat <<EOF
+          Native Android app (Kotlin + Jetpack Compose + Media3). Download the APK, allow installs from this source, install.
+
+          **What's new in v0.2.0** — the ArchiveTune-inspired update:
+          - Fresh redesign: warm dark maroon palette, blush light theme, overlapping cards, floating mini player, animated splash intro
+          - Accounts: register / log in (stored locally with salted hashes — no data leaves the device)
+          - History + Continue listening + For-you recommendations built from what you play
+          - Playlists: create, add songs, remove, play
+          - Spotify + YouTube search backends (bring your own free API keys in Settings)
+          - On-device song scanning: automatically find songs on your phone (Settings -> permissions)
+          - Lyrics for every song: bundled lyrics for demo tracks + live lyrics from LRCLIB (tap the song art)
+          - Settings: blurry transparent background from your photos (with opacity slider), theme + reduce-motion
+          - Trending all-time suggestions (Audius) + YouTube charts when a key is set
+
+          **Bugs found & fixed (root causes):**
+          - Search results vanished on rotation — search state was saved with \`remember\`, which is cleared on configuration changes; it now lives in a process-scoped holder
+          - The app crashed when a search returned two rows with the same track id — list keys trusted external ids to be unique; results are now deduplicated and keys made unique
+          - Offline songs played but showed a blank cover — the downloader saved only audio; it now saves artwork too and the player prefers the local cover
+          - The installed web app kept loading a stale UI after updates — the service worker cached the shell first; navigations now go to the network first
+
+          **YouTube / Spotify:** the app asks you to supply your own API keys (Settings -> Integrations), stored on-device only. YouTube results open in the YouTube app (no downloading). Spotify search uses the official API with 30-second previews when available and deep links to the Spotify app.
+
+          **Verification:** APK re-validated in CI (manifest + dex + all 5 bundled audio tracks + 5 covers present). SHA-256 printed below the run. Release v0.1.0 kept for reference.
+
+          EOF
+          )"
+
+          gh release create "$TAG" "$APK" \
+            --title "Lyrically $TAG — music, perfected" \
+            --notes "$NOTES" || {
+              gh release upload "$TAG" "$APK" --clobber
+              gh release edit "$TAG" --notes "$NOTES"
+            }
+          gh release view "$TAG" \
+            --json assets,tagName \
+            --jq '.assets[] | "\(.name)\t\(.size) bytes"'

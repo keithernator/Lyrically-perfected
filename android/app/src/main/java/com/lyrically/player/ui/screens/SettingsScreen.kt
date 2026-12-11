@@ -1,0 +1,297 @@
+package com.lyrically.player.ui.screens
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.lyrically.player.data.Backgrounds
+import com.lyrically.player.data.Settings
+import com.lyrically.player.ui.AppIcons
+import com.lyrically.player.ui.revealOnEnter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+@Composable
+fun SettingsScreen(
+    listState: LazyListState,
+    darkTheme: Boolean,
+    reduceMotion: Boolean,
+    onToggleTheme: () -> Unit,
+    onToggleMotion: () -> Unit,
+    onBackgroundChanged: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var bgFile by remember { mutableStateOf(Backgrounds.file(context)) }
+    var bgOpacity by remember { mutableStateOf(Settings.bgOpacity(context)) }
+    var savingBg by remember { mutableStateOf(false) }
+
+    var ytKey by remember { mutableStateOf(Settings.youtubeApiKey(context)) }
+    var spId by remember { mutableStateOf(Settings.spotifyClientId(context)) }
+    var spSecret by remember { mutableStateOf(Settings.spotifyClientSecret(context)) }
+    var secretsVisible by remember { mutableStateOf(false) }
+
+    val photoPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            savingBg = true
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) {
+                    Backgrounds.importImage(context, uri)
+                }
+                bgFile = Backgrounds.file(context)
+                savingBg = false
+                if (ok) onBackgroundChanged()
+            }
+        }
+    }
+
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 140.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        item(key = "head") {
+            Column(Modifier.revealOnEnter()) {
+                Text(
+                    "SETTINGS",
+                    style = MaterialTheme.typography.labelSmall,
+                    letterSpacing = 0.16.sp,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    "Make it yours",
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.03).sp,
+                )
+            }
+        }
+
+        /* ------------- background image ------------- */
+        item(key = "bg") {
+            SettingsCard("Background image", "A blurry, transparent photo from your gallery behind the app") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier
+                            .size(64.dp)
+                            .clip(RoundedCornerShape(14.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        val f: File? = bgFile
+                        if (f != null) {
+                            AsyncImage(
+                                model = f,
+                                contentDescription = "Background preview",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        } else {
+                            Icon(
+                                AppIcons.Photo,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    OutlinedButton(
+                        onClick = {
+                            photoPicker.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                        enabled = !savingBg,
+                    ) {
+                        Text(if (savingBg) "Processing…" else if (bgFile != null) "Replace photo" else "Choose photo")
+                    }
+                    if (bgFile != null) {
+                        Spacer(Modifier.width(8.dp))
+                        OutlinedButton(onClick = {
+                            scope.launch(Dispatchers.IO) { Backgrounds.clear(context) }
+                            bgFile = null
+                            onBackgroundChanged()
+                        }) { Text("Remove") }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "Opacity · ${(bgOpacity * 100).toInt()}%",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Slider(
+                    value = bgOpacity,
+                    onValueChange = { bgOpacity = it },
+                    onValueChangeFinished = {
+                        Settings.setBgOpacity(context, bgOpacity)
+                        onBackgroundChanged()
+                    },
+                    valueRange = 0.05f..0.45f,
+                )
+            }
+        }
+
+        /* ------------- integrations ------------- */
+        item(key = "integrations") {
+            SettingsCard(
+                "Integrations",
+                "Keys stay on this device only — they are never sent anywhere else",
+            ) {
+                OutlinedTextField(
+                    value = ytKey,
+                    onValueChange = {
+                        ytKey = it
+                        Settings.setYoutubeApiKey(context, it)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("YouTube Data API key") },
+                    supportingText = { Text("Enables in-app YouTube search and trending") },
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = spId,
+                    onValueChange = {
+                        spId = it
+                        Settings.setSpotifyClientId(context, it)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Spotify client ID") },
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = spSecret,
+                    onValueChange = {
+                        spSecret = it
+                        Settings.setSpotifyClientSecret(context, it)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Spotify client secret") },
+                    visualTransformation = if (secretsVisible) VisualTransformation.None
+                    else PasswordVisualTransformation(),
+                )
+                Spacer(Modifier.height(6.dp))
+                OutlinedButton(onClick = { secretsVisible = !secretsVisible }) {
+                    Text(if (secretsVisible) "Hide secrets" else "Show secrets")
+                }
+            }
+        }
+
+        /* ------------- appearance ------------- */
+        item(key = "appearance") {
+            SettingsCard("Appearance", null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(AppIcons.Sparkle, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text("Dark mode", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                    Switch(checked = darkTheme, onCheckedChange = { onToggleTheme() })
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(AppIcons.Sparkle, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Reduce motion", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Turn animations off",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(checked = reduceMotion, onCheckedChange = { onToggleMotion() })
+                }
+            }
+        }
+
+        item(key = "about") {
+            SettingsCard("About", null) {
+                Text(
+                    "Lyrically · perfected — v0.2.0\n" +
+                        "Bundled music is generated procedurally (no copyright).\n" +
+                        "Lyrics provided by LRCLIB.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsCard(
+    title: String,
+    subtitle: String?,
+    content: @Composable Column.() -> Unit,
+) {
+    Card(
+        Modifier.fillMaxWidth().revealOnEnter(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = RoundedCornerShape(20.dp),
+    ) {
+        Column(Modifier.padding(18.dp)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-0.02).sp,
+            )
+            if (subtitle != null) {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            content()
+        }
+    }
+}
