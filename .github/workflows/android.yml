@@ -41,56 +41,13 @@ jobs:
           name: Lyrically-APK
           path: out/*.apk
 
-      - name: Emit failure diagnostics
-        if: failure()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -eux
-          python3 - <<'PY' > /tmp/diag.md
-          import glob, os, re
-          def read(f):
-              try:
-                  return open(f, errors='replace').read()
-              except Exception:
-                  return ''
-          blobs = []
-          for pat in ['android/app/build/tmp/**/*.txt', 'android/app/build/reports/**/*.txt',
-                      'android/app/build/outputs/**/*.txt']:
-              for f in sorted(glob.glob(pat, recursive=True)):
-                  blobs.append(('FILE ' + f, read(f)))
-          for f in sorted(glob.glob(os.path.expanduser('~/.gradle/daemon/*/daemon-*.out.log'))):
-              blobs.append(('FILE ' + f, read(f)))
-          errors = []
-          print('## Build failure diagnostics')
-          for name, text in blobs:
-              if not text.strip():
-                  continue
-              print('### ' + name)
-              print('```')
-              print(text[-12000:])
-              print('```')
-              for line in text.splitlines():
-                  s = line.strip()
-                  if s.startswith('e: ') or re.search(r'(^|[\s])error:', s):
-                      if s not in errors:
-                          errors.append(s)
-          for e in errors[:40]:
-              print('::error::' + e[:600])
-          print('::notice::%d error annotations emitted; full text is in the "build-log" release notes.' % len(errors))
-          PY
-          cat /tmp/diag.md
-          gh release delete build-log -y 2>/dev/null || true
-          gh release create build-log --prerelease --target "$GITHUB_SHA" \
-            --title "build diagnostics (automated)" --notes-file /tmp/diag.md 2>/dev/null || \
-            gh release edit build-log --notes-file /tmp/diag.md
-
       - name: Create GitHub release (branch pushes only)
         if: github.event_name == 'push' && github.ref_type == 'branch' && success()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eux
+          exec > >(tee /tmp/release-step.log) 2>&1
           VER=$(grep -oE 'versionName = "[^"]+"' android/app/build.gradle.kts | head -n 1 | cut -d'"' -f2)
           APK="out/Lyrically-v${VER}.apk"
           TAG="v${VER}"
@@ -148,3 +105,47 @@ jobs:
           gh release view "$TAG" \
             --json assets,tagName \
             --jq '.assets[] | "\(.name)\t\(.size) bytes"'
+
+      - name: Emit failure diagnostics
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eux
+          python3 - <<'PY' > /tmp/diag.md
+          import glob, os, re
+          def read(f):
+              try:
+                  return open(f, errors='replace').read()
+              except Exception:
+                  return ''
+          blobs = []
+          for pat in ['android/app/build/tmp/**/*.txt', 'android/app/build/reports/**/*.txt',
+                      'android/app/build/outputs/**/*.txt', '/tmp/*.log']:
+              for f in sorted(glob.glob(pat, recursive=True)):
+                  blobs.append(('FILE ' + f, read(f)))
+          for f in sorted(glob.glob(os.path.expanduser('~/.gradle/daemon/*/daemon-*.out.log'))):
+              blobs.append(('FILE ' + f, read(f)))
+          errors = []
+          print('## Build failure diagnostics')
+          for name, text in blobs:
+              if not text.strip():
+                  continue
+              print('### ' + name)
+              print('```')
+              print(text[-12000:])
+              print('```')
+              for line in text.splitlines():
+                  s = line.strip()
+                  if s.startswith('e: ') or re.search(r'(^|[\s])error:', s):
+                      if s not in errors:
+                          errors.append(s)
+          for e in errors[:40]:
+              print('::error::' + e[:600])
+          print('::notice::%d error annotations emitted; full text is in the "build-log" release notes.' % len(errors))
+          PY
+          cat /tmp/diag.md
+          gh release delete build-log -y 2>/dev/null || true
+          gh release create build-log --prerelease --target "$GITHUB_SHA" \
+            --title "build diagnostics (automated)" --notes-file /tmp/diag.md 2>/dev/null || \
+            gh release edit build-log --notes-file /tmp/diag.md
