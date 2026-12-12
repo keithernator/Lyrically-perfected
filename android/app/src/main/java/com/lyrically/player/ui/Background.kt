@@ -50,9 +50,9 @@ private fun mix(a: Color, b: Color, t: Float): Color = Color(
 data class BgColors(val top: Color, val mid: Color, val bottom: Color)
 
 private val fallbackBg = BgColors(
-    top = Color(0xFF241019),
-    mid = Color(0xFF1A0B12),
-    bottom = Color(0xFF120A0E),
+    top = Color(0xFF0B2447),
+    mid = Color(0xFF081A33),
+    bottom = Color(0xFF051026),
 )
 
 /**
@@ -108,8 +108,13 @@ fun SongBackground(artworkUri: String?) {
 @Composable
 fun PhotoOverlay(file: java.io.File?, opacity: Float) {
     if (file == null) return
+    val context = LocalContext.current
+    val model = remember(file) {
+        // perf: decode the photo at display size, never full resolution
+        ImageRequest.Builder(context).data(file).size(720).crossfade(250).build()
+    }
     AsyncImage(
-        model = file,
+        model = model,
         contentDescription = null,
         contentScale = ContentScale.Crop,
         alpha = opacity,
@@ -132,10 +137,10 @@ private suspend fun sampleColors(context: Context, uri: String): BgColors? = wit
 
         val palette = Palette.from(bitmap).generate()
         val accent = Color(
-            palette.getVibrantColor(palette.getMutedColor(0xFFB04A6B.toInt()))
+            palette.getVibrantColor(palette.getMutedColor(0xFF2E86C8.toInt()))
         )
         val deep = Color(
-            palette.getDarkMutedColor(palette.getMutedColor(0xFF241019.toInt()))
+            palette.getDarkMutedColor(palette.getMutedColor(0xFF0B2447.toInt()))
         )
         val midColor = mix(darken(accent, 0.45f), darken(deep, 1f), 0.45f)
         BgColors(

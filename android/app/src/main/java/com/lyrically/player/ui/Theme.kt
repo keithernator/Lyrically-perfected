@@ -12,35 +12,35 @@ import androidx.compose.ui.graphics.Color
 /** Ambient flag: when true, animations collapse to instant transitions. */
 val LocalReduceMotion = staticCompositionLocalOf { false }
 
-/** Warm blush light theme. */
+/** Bright blue/cyan light theme on white. */
 private val LightColors = lightColorScheme(
-    primary = Color(0xFFC2554F),
+    primary = Color(0xFF0E7490),        // deep cyan — contrast on white
     onPrimary = Color(0xFFFFFFFF),
-    secondary = Color(0xFFE58B87),
-    onSecondary = Color(0xFF3B1D1D),
-    background = Color(0xFFFAF3F1),
-    onBackground = Color(0xFF2B1A19),
+    secondary = Color(0xFF2563EB),      // blue
+    onSecondary = Color(0xFFFFFFFF),
+    background = Color(0xFFF2F8FF),     // white with a blue hint
+    onBackground = Color(0xFF0A1B3D),   // dark navy text
     surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF2B1A19),
-    surfaceVariant = Color(0xFFF3E7E4),
-    onSurfaceVariant = Color(0xFF8D6B68),
-    outlineVariant = Color(0xFFE8D4D0),
+    onSurface = Color(0xFF0A1B3D),
+    surfaceVariant = Color(0xFFDCEBFA),
+    onSurfaceVariant = Color(0xFF3E5E86),
+    outlineVariant = Color(0xFFC3D9EF),
     error = Color(0xFFB3261E),
 )
 
-/** Deep maroon "ArchiveTune-style" dark theme — the default. */
+/** Deep navy "ocean night" dark theme with cyan accents — the default. */
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFFF2A9A6),
-    onPrimary = Color(0xFF4A2222),
-    secondary = Color(0xFFE58B87),
-    onSecondary = Color(0xFF3B1D1D),
-    background = Color(0xFF251414),
-    onBackground = Color(0xFFF6ECEA),
-    surface = Color(0xFF33201F),
-    onSurface = Color(0xFFF6ECEA),
-    surfaceVariant = Color(0xFF412826),
-    onSurfaceVariant = Color(0xFFD2B3B0),
-    outlineVariant = Color(0xFF4E3331),
+    primary = Color(0xFF35D6F4),        // cyan
+    onPrimary = Color(0xFF062A3A),
+    secondary = Color(0xFF3B82F6),      // blue
+    onSecondary = Color(0xFFFFFFFF),
+    background = Color(0xFF081A33),     // very dark blue
+    onBackground = Color(0xFFEAF4FF),
+    surface = Color(0xFF0E2447),        // dark blue surface
+    onSurface = Color(0xFFEAF4FF),
+    surfaceVariant = Color(0xFF16305C),
+    onSurfaceVariant = Color(0xFF9FC0E4),
+    outlineVariant = Color(0xFF27456F),
     error = Color(0xFFFFB4AB),
 )
 

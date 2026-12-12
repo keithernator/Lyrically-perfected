@@ -44,12 +44,13 @@ clean-room clients for each service's public API. Settings → Lyrics also offer
 a **default language** with the translation shown underneath each original
 line (MyMemory machine translation, cached on-device).
 
-**Design** — warm dark maroon palette (blush light theme optional), **gradient
-background derived from the current song's cover art** (vibrant + dark-muted
-colors via Palette, soft top glow), overlapping carousel + rows, floating
-mini-player pill, animated splash intro, `•••` dropdown menu (profile, New
-releases, News from Developers, History, Settings). The UI auto-scales to the
-phone's width so nothing looks oversized or oddly small.
+**Design** — deep ocean-blue theme (dark navy, cyan, blue, white — light theme
+on white optional), **wave logo** and a splash intro where a cyan wave rushes
+in, **gradient background derived from the current song's cover art**
+(vibrant + dark-muted colors via Palette, soft top glow — kept from v0.4),
+overlapping carousel + rows, floating mini-player pill, `•••` dropdown menu
+(profile, New releases, News from Developers, History, Settings). The UI
+auto-scales to the phone's width so nothing looks oversized or oddly small.
 
 **Settings** — blurry transparent photo background (on-device blur
 approximation + opacity slider), dark theme, reduce-motion, API keys,
@@ -110,6 +111,7 @@ every provider as best-effort and falls through to the next one.
 | v0.4.0: lag / stutter when playing | JSON stores were read synchronously during composition on every play, and cover art was decoded at full resolution | Load stores on `Dispatchers.IO` into state; decode Coil/asset images at display size (384 px) with `inSampleSize` |
 | v0.4.1: translation sub-line showed "INVALID LANGUAGE PAIR SPECIFIED…" | MyMemory needs **both** languages in `langpair` (no auto-detect) and returns errors as HTTP 200 with the message inside `responseData.translatedText`; the code sent an empty source and trusted any body | Detect source from the writing system (Hangul→ko, kana→ja, Han→zh, Cyrillic→ru, …), map `fil`→`tl`, skip same-language lines, require body `responseStatus == 200`, reject error/quota strings, and validate cached values |
 | v0.4.1: lyrics panel showed raw JSON (`[{"time":7506,…}]`) | YouLyPlus answers with line-JSON (`time`/`duration`/`text`) which the parser treated as plain text, and `unwrapJsonText` could collapse an array to its first line | Parse line-JSON payloads (top-level arrays and `data`/`lines`/`lyrics` wrappers, SimpMusic `words` arrays, sub/romanization fields) into timed `LyricLine`s; keep line entries intact for the parser |
+| v0.5.0: stutter with lyrics open / idle battery drain | the 250 ms position tick recomposed the whole lyrics list, equalizer bars and the vinyl rotation ran animation clocks even while paused, and the photo background decoded at full resolution | scope the tick to the active-line index only (the list recomposes at line changes), run animation clocks only while playing, decode the photo at display size |
 
 ## Release signing
 

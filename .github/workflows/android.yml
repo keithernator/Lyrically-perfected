@@ -73,11 +73,11 @@ jobs:
           NOTES="$(cat <<EOF
           Native Android app (Kotlin + Jetpack Compose + Media3). Download the APK, allow installs from this source, install.
 
-          **What's new in v0.4.1** — lyrics bug fixes + smoother sync:
-          - Fixed: the translation sub-line no longer shows API error text (the source language is now detected from the script and provider errors are rejected).
-          - Fixed: YouLyPlus line-JSON (\\`[{"time":7506,…}]\\`) is parsed into properly timed lines instead of rendering as raw JSON.
-          - Smoother sync: the lyrics follow playback on a 250 ms tick, scroll gently only when the active line drifts, and follow the seek slider live while scrubbing.
-          - v0.4.0 features kept: glowing auto-scrolling synced lyrics, song-colored gradient background, recent searches + Play all, translations under lyrics, screen auto-fit, and the v0.3.x YouTube/lyrics/Firebase stack.
+          **What's new in v0.5.0** — new wave identity + performance pass:
+          - New look: deep ocean-blue theme (dark navy, cyan, blue, white), a wave logo, and a splash intro where a cyan wave rushes in. Light theme on white.
+          - Kept: the background still takes its gradient from the current song's cover art.
+          - Performance: lyrics no longer stutter (the playback tick only recomputes the active line), idle animations (equalizer, vinyl spin) run only while playing, and the photo background decodes at display size.
+          - v0.4.x features kept: glowing auto-scrolling synced lyrics, translations under lyrics, recent searches + Play all, screen auto-fit, YouTube/lyrics/Firebase stack.
 
           **Important:** streaming or saving media from YouTube outside the official apps violates YouTube's Terms of Service and may implicate copyright depending on your country and what you play. The YouTube integration is provided for the app owner's personal use — you are responsible for how you use it.
 
@@ -86,6 +86,7 @@ jobs:
           - Lag/stutter when playing — JSON stores were read on the UI thread during composition and cover art decoded at full resolution; both now load off-thread / at display size
           - Translation showed "INVALID LANGUAGE PAIR SPECIFIED…" — MyMemory requires both languages and reports errors as HTTP 200 with the text inside responseData.translatedText; the app now detects the source script, checks responseStatus and rejects error strings
           - Raw lyric JSON rendered in the panel — providers that answer with line-JSON (time/duration/text) are now parsed into timed lines
+          - Stutter with lyrics open and idle battery drain — the 250 ms position tick recomposed the whole lyrics list and paused UI kept animation clocks running; recomposition is now scoped to the active-line index and clocks run only while playing
 
           **Bugs found & fixed (root causes) in v0.2.x:**
           - Search results vanished on rotation — search state was saved with \`remember\`, which is cleared on configuration changes; it now lives in a process-scoped holder

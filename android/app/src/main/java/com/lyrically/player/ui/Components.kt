@@ -1,6 +1,7 @@
 package com.lyrically.player.ui
 
 import android.graphics.BitmapFactory
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -53,8 +54,11 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -175,7 +179,7 @@ fun Artwork(
     }
 }
 
-/** Animated three-bar equalizer. */
+/** Animated three-bar equalizer — the animation runs only while playing. */
 @Composable
 fun EqualizerBars(
     modifier: Modifier = Modifier,
@@ -183,15 +187,20 @@ fun EqualizerBars(
     barColor: Color = MaterialTheme.colorScheme.primary,
 ) {
     val reduce = LocalReduceMotion.current
-    val t by rememberInfiniteTransition(label = "eq").animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(760, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "eqT",
-    )
+    // perf: no running animation clocks while paused
+    val t = if (playing && !reduce) {
+        rememberInfiniteTransition(label = "eq").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(760, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "eqT",
+        ).value
+    } else {
+        0.42f
+    }
     Canvas(modifier.size(width = 20.dp, height = 16.dp)) {
         drawEq(this, t, playing && !reduce, barColor)
     }
@@ -439,7 +448,7 @@ fun Avatar(name: String?, size: Dp = 44.dp) {
     }
 }
 
-/** Animated logo used in the intro. */
+/** Animated wave logo used in the intro. */
 @Composable
 fun SplashLogo(size: Dp = 108.dp) {
     val reduce = LocalReduceMotion.current
@@ -447,8 +456,8 @@ fun SplashLogo(size: Dp = 108.dp) {
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(1400, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse,
+            animation = tween(2200, easing = LinearEasing),
+            label = "logoT",
         ),
         label = "logoT",
     )
@@ -459,40 +468,126 @@ fun SplashLogo(size: Dp = 108.dp) {
             .background(
                 Brush.linearGradient(
                     listOf(
-                        MaterialTheme.colorScheme.primary,
-                        MaterialTheme.colorScheme.secondary,
+                        Color(0xFF0B2447),
+                        Color(0xFF2563EB),
+                        Color(0xFF35D6F4),
                     )
                 )
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(Modifier.size(size * 0.56f)) {
+        Canvas(Modifier.fillMaxSize()) {
             val w = this.size.width
             val h = this.size.height
-            val stroke = w * 0.11f
-            for (row in 0 until 3) {
-                val yBase = h * (0.28f + row * 0.22f)
-                val amp = h * (0.16f + row * 0.03f) *
-                    if (reduce) 1f else (0.65f + 0.35f * abs(sin(t * PI.toFloat() + row * 1.1f)))
-                val path = androidx.compose.ui.graphics.Path().apply {
-                    moveTo(0f, yBase)
-                    cubicTo(
-                        w * 0.18f, yBase - amp, w * 0.32f, yBase + amp, w * 0.5f, yBase
+            val phase = if (reduce) 0f else t // rolling motion
+
+            // filled white wave band across the middle
+            fun wavePath(yBase: Float, amp: Float, shift: Float, down: Boolean): Path {
+                val p = Path()
+                p.moveTo(-w + shift, yBase)
+                var x = -w + shift
+                while (x < 2 * w) {
+                    val dir = if (down) 1f else -1f
+                    p.cubicTo(
+                        x + w * 0.18f, yBase + dir * amp,
+                        x + w * 0.32f, yBase + dir * amp,
+                        x + w * 0.5f, yBase,
                     )
-                    cubicTo(
-                        w * 0.68f, yBase - amp, w * 0.82f, yBase + amp, w, yBase
+                    p.cubicTo(
+                        x + w * 0.68f, yBase - dir * amp,
+                        x + w * 0.82f, yBase - dir * amp,
+                        x + w, yBase,
                     )
+                    x += w
                 }
-                drawPath(
-                    path = path,
-                    color = Color.White,
-                    alpha = if (row == 0) 1f else 0.55f,
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(
-                        width = stroke,
-                        cap = androidx.compose.ui.graphics.StrokeCap.Round,
-                    ),
-                )
+                return p
             }
+
+            val band = Path().apply {
+                addPath(wavePath(h * 0.52f, h * 0.13f, phase * w, down = true))
+                lineTo(2 * w, h * 0.78f)
+                lineTo(-w, h * 0.78f)
+                close()
+            }
+            drawPath(band, Color.White.copy(alpha = 0.95f))
+
+            // cyan crest stroke rolling on top
+            drawPath(
+                wavePath(h * 0.36f, h * 0.09f, -phase * w, down = false),
+                color = Color(0xFF67E8F9),
+                style = Stroke(width = h * 0.045f, cap = StrokeCap.Round),
+            )
+            // soft echo below
+            drawPath(
+                wavePath(h * 0.72f, h * 0.07f, phase * w * 0.6f, down = true),
+                color = Color.White.copy(alpha = 0.45f),
+                style = Stroke(width = h * 0.035f, cap = StrokeCap.Round),
+            )
         }
+    }
+}
+
+/**
+ * Full-bleed waves that rush in from the left — the intro backdrop.
+ * The cyan/blue bands sweep across at entry, then roll gently.
+ */
+@Composable
+fun WaveIntroBackdrop(modifier: Modifier = Modifier) {
+    val reduce = LocalReduceMotion.current
+    val rush = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        if (reduce) rush.snapTo(1f)
+        else rush.animateTo(1f, animationSpec = tween(900, easing = FastOutSlowInEasing))
+    }
+    val roll = if (reduce) 0f else {
+        rememberInfiniteTransition(label = "waveRoll").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(5200, easing = LinearEasing),
+                label = "roll",
+            ),
+            label = "roll",
+        ).value
+    }
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val off = -w + rush.value * w
+
+        fun crest(y: Float, amp: Float, shift: Float): Path {
+            val p = Path()
+            p.moveTo(-2 * w + shift, y)
+            var x = -2 * w + shift
+            while (x < 3 * w) {
+                p.cubicTo(x + w * 0.18f, y - amp, x + w * 0.32f, y + amp, x + w * 0.5f, y)
+                p.cubicTo(x + w * 0.68f, y - amp, x + w * 0.82f, y + amp, x + w, y)
+                x += w
+            }
+            return p
+        }
+        fun band(y: Float, amp: Float, shift: Float): Path = Path().apply {
+            addPath(crest(y, amp, shift))
+            lineTo(3 * w, h)
+            lineTo(-2 * w, h)
+            close()
+        }
+
+        // blue back band
+        drawPath(
+            band(h * 0.62f, h * 0.05f, off + roll * w * 0.35f),
+            Color(0xFF2563EB).copy(alpha = 0.40f),
+        )
+        // cyan front band with white crest
+        val frontShift = off * 1.12f + roll * w * 0.55f
+        drawPath(
+            band(h * 0.73f, h * 0.055f, frontShift),
+            Color(0xFF35D6F4).copy(alpha = 0.55f),
+        )
+        drawPath(
+            crest(h * 0.73f, h * 0.055f, frontShift),
+            Color.White.copy(alpha = 0.85f),
+            style = Stroke(width = h * 0.007f, cap = StrokeCap.Round),
+        )
     }
 }

@@ -195,15 +195,20 @@ fun PlayerSheet(
                 .padding(bottom = 36.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // Rotating vinyl-style cover while playing
-            val rotation by rememberInfiniteTransition(label = "rot").animateFloat(
-                initialValue = 0f,
-                targetValue = 360f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(16_000, easing = LinearEasing),
-                ),
-                label = "rotDeg",
-            )
+            // Rotating vinyl-style cover while playing (animation clock only
+            // runs while actually playing — perf)
+            val rotation = if (state.isPlaying && !reduce) {
+                rememberInfiniteTransition(label = "rot").animateFloat(
+                    initialValue = 0f,
+                    targetValue = 360f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(16_000, easing = LinearEasing),
+                    ),
+                    label = "rotDeg",
+                ).value
+            } else {
+                0f
+            }
             Artwork(
                 track?.artworkUri,
                 modifier = Modifier
@@ -400,7 +405,36 @@ private fun SyncedLyrics(track: Track, positionMs: Long) {
         idx
     } else -1
 
+    // The body below is a separate composable so this 250 ms position tick
+    // only recomputes the active index — the lyric list itself recomposes
+    // only when the active line or content actually changes.
+    SyncedLyricsBody(
+        result = result,
+        subs = subs,
+        loading = loading,
+        activeIdx = activeIdx,
+    )
+}
+
+@Composable
+private fun SyncedLyricsBody(
+    result: LyricsResult?,
+    subs: Map<Int, String>,
+    loading: Boolean,
+    activeIdx: Int,
+) {
+    val reduce = LocalReduceMotion.current
+    val lines = result?.lines ?: emptyList()
+    val timed = result?.timed == true
+
     val listState = rememberLazyListState()
+    val surfaceTint = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+    val topFade = remember(surfaceTint) {
+        Brush.verticalGradient(listOf(surfaceTint, Color.Transparent))
+    }
+    val bottomFade = remember(surfaceTint) {
+        Brush.verticalGradient(listOf(Color.Transparent, surfaceTint))
+    }
     LaunchedEffect(activeIdx, lines.size) {
         if (!timed || activeIdx < 0) return@LaunchedEffect
         // Follow smoothly: only scroll when the active line drifts out of the
@@ -527,28 +561,14 @@ private fun SyncedLyrics(track: Track, positionMs: Long) {
                             .align(Alignment.TopCenter)
                             .fillMaxWidth()
                             .height(38.dp)
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(
-                                        MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-                                        Color.Transparent,
-                                    )
-                                )
-                            )
+                            .background(topFade)
                     )
                     Box(
                         Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
                             .height(38.dp)
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(
-                                        Color.Transparent,
-                                        MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-                                    )
-                                )
-                            )
+                            .background(bottomFade)
                     )
                 }
             }

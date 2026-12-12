@@ -14,6 +14,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -68,6 +69,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -100,6 +102,7 @@ import com.lyrically.player.player.rememberPlayerState
 import com.lyrically.player.ui.AppIcons
 import com.lyrically.player.ui.Artwork
 import com.lyrically.player.ui.Avatar
+import com.lyrically.player.ui.LocalReduceMotion
 import com.lyrically.player.ui.LyricallyTheme
 import com.lyrically.player.ui.MiniPlayer
 import com.lyrically.player.ui.PhotoOverlay
@@ -107,6 +110,7 @@ import com.lyrically.player.ui.PlayerSheet
 import com.lyrically.player.ui.SongBackground
 import com.lyrically.player.ui.SplashLogo
 import com.lyrically.player.ui.TrackRow
+import com.lyrically.player.ui.WaveIntroBackdrop
 import com.lyrically.player.ui.revealOnEnter
 import com.lyrically.player.ui.screens.AccountScreen
 import com.lyrically.player.ui.screens.HistoryScreen
@@ -691,13 +695,35 @@ private fun AppRoot(
 
 @Composable
 private fun IntroScreen() {
+    val reduce = LocalReduceMotion.current
+    val enter = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) {
+        if (reduce) {
+            enter.snapTo(1f)
+        } else {
+            enter.animateTo(
+                1f,
+                animationSpec = tween(650, delayMillis = 320, easing = FastOutSlowInEasing),
+            )
+        }
+    }
     Box(
         Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
         contentAlignment = Alignment.Center,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        // waves rush in from the left and keep rolling
+        WaveIntroBackdrop(Modifier.fillMaxSize())
+        Column(
+            Modifier.graphicsLayer {
+                alpha = enter.value
+                translationY = (1f - enter.value) * 46f
+                scaleX = 0.9f + enter.value * 0.1f
+                scaleY = 0.9f + enter.value * 0.1f
+            },
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
             SplashLogo(size = 112.dp)
             Spacer(Modifier.height(22.dp))
             Text(
