@@ -356,7 +356,6 @@ fun PlayerSheet(
 }
 
 @Composable
-@Composable
 private fun SyncedLyrics(track: Track, positionMs: Long) {
     val context = LocalContext.current
     val reduce = LocalReduceMotion.current
