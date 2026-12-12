@@ -232,6 +232,8 @@ object Settings {
         val bgImageFile: String = "",
         val bgOpacity: Float = 0.18f,
         val lyricsProviders: String = "",
+        val lyricsLanguage: String = "en",
+        val translationEnabled: Boolean = true,
     )
 
     private fun load(context: Context): Keys {
@@ -243,6 +245,8 @@ object Settings {
             bgImageFile = o.optString("bgImageFile", ""),
             bgOpacity = o.optDouble("bgOpacity", 0.18).toFloat(),
             lyricsProviders = o.optString("lyricsProviders", ""),
+            lyricsLanguage = o.optString("lyricsLanguage", "en"),
+            translationEnabled = o.optBoolean("translationEnabled", true),
         )
     }
 
@@ -253,6 +257,8 @@ object Settings {
         put("bgImageFile", keys.bgImageFile)
         put("bgOpacity", keys.bgOpacity.toDouble())
         put("lyricsProviders", keys.lyricsProviders)
+        put("lyricsLanguage", keys.lyricsLanguage)
+        put("translationEnabled", keys.translationEnabled)
     })
 
     fun youtubeApiKey(context: Context): String = load(context).youtubeApiKey
@@ -261,6 +267,8 @@ object Settings {
     fun bgImageFile(context: Context): String = load(context).bgImageFile
     fun bgOpacity(context: Context): Float = load(context).bgOpacity
     fun lyricsProviders(context: Context): String = load(context).lyricsProviders
+    fun lyricsLanguage(context: Context): String = load(context).lyricsLanguage
+    fun translationEnabled(context: Context): Boolean = load(context).translationEnabled
 
     fun setYoutubeApiKey(context: Context, v: String) =
         save(context, load(context).copy(youtubeApiKey = v.trim()))
@@ -279,4 +287,48 @@ object Settings {
 
     fun setLyricsProviders(context: Context, v: String) =
         save(context, load(context).copy(lyricsProviders = v))
+
+    fun setLyricsLanguage(context: Context, v: String) =
+        save(context, load(context).copy(lyricsLanguage = v))
+
+    fun setTranslationEnabled(context: Context, v: Boolean) =
+        save(context, load(context).copy(translationEnabled = v))
+}
+
+/* --------------------------------------------------- recent searches */
+
+object RecentSearches {
+    private const val KEY = "recent_searches"
+    private const val MAX = 12
+
+    fun list(context: Context): List<String> {
+        val arr = readJsonArr(context, KEY)
+        return (0 until arr.length()).mapNotNull { i -> arr.optString(i).ifBlank { null } }
+    }
+
+    fun add(context: Context, query: String) {
+        val q = query.trim()
+        if (q.length < 2) return
+        val kept = JSONArray()
+        kept.put(q)
+        val arr = readJsonArr(context, KEY)
+        for (i in 0 until arr.length()) {
+            val s = arr.optString(i)
+            if (s.isNotBlank() && !s.equals(q, ignoreCase = true)) kept.put(s)
+        }
+        while (kept.length() > MAX) kept.remove(kept.length() - 1)
+        writeJsonArr(context, KEY, kept)
+    }
+
+    fun remove(context: Context, query: String) {
+        val kept = JSONArray()
+        val arr = readJsonArr(context, KEY)
+        for (i in 0 until arr.length()) {
+            val s = arr.optString(i)
+            if (s.isNotBlank() && !s.equals(query, ignoreCase = true)) kept.put(s)
+        }
+        writeJsonArr(context, KEY, kept)
+    }
+
+    fun clear(context: Context) = writeJsonArr(context, KEY, JSONArray())
 }

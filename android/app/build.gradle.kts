@@ -12,8 +12,8 @@ android {
         applicationId = "com.lyrically.player"
         minSdk = 24
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
     }
 
     // Release signing: uses a real keystore when CI provides one
@@ -85,6 +85,7 @@ dependencies {
 
     // Artwork loading
     implementation("io.coil-kt:coil-compose:2.7.0")
+    implementation("androidx.palette:palette-ktx:1.0.0")
 
     // YouTube search/streaming/captions (no API key) — note: streaming media
     // from YouTube outside the official apps violates YouTube's Terms of

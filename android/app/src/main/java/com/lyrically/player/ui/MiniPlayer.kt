@@ -2,8 +2,10 @@ package com.lyrically.player.ui
 
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -18,6 +20,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -48,9 +53,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -58,8 +67,11 @@ import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import com.lyrically.player.data.LyricsRepository
+import com.lyrically.player.data.LyricsResult
+import com.lyrically.player.data.Settings
 import com.lyrically.player.data.Track
 import com.lyrically.player.data.TrackSource
+import com.lyrically.player.data.Translate
 import com.lyrically.player.data.formatTime
 import com.lyrically.player.player.PlayerState
 
@@ -263,6 +275,7 @@ fun PlayerSheet(
                 Box(
                     Modifier
                         .size(70.dp)
+                        .pressScale()
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.primary)
                         .clickable {
@@ -299,7 +312,7 @@ fun PlayerSheet(
             /* -------- lyrics + quick actions -------- */
             if (track != null) {
                 Spacer(Modifier.height(18.dp))
-                LyricsCard(track)
+                SyncedLyrics(track, state.position)
                 Spacer(Modifier.height(12.dp))
 
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -343,21 +356,65 @@ fun PlayerSheet(
 }
 
 @Composable
-private fun LyricsCard(track: Track) {
+@Composable
+private fun SyncedLyrics(track: Track, positionMs: Long) {
     val context = LocalContext.current
-    var lyrics by remember(track.id) { mutableStateOf<String?>(null) }
+    val reduce = LocalReduceMotion.current
+    val lang = remember { Settings.lyricsLanguage(context) }
+    val wantTranslation = remember { Settings.translationEnabled(context) }
+
+    var result by remember(track.id) { mutableStateOf<LyricsResult?>(null) }
+    var subs by remember(track.id) { mutableStateOf<Map<Int, String>>(emptyMap()) }
+    var loading by remember(track.id) { mutableStateOf(true) }
+
     LaunchedEffect(track.id) {
-        lyrics = "Loading lyrics…"
-        lyrics = LyricsRepository.forTrack(context, track)
+        loading = true
+        result = LyricsRepository.forTrack(context, track)
+        loading = false
+    }
+
+    // Lazily translate lines that came without a translation.
+    LaunchedEffect(result, lang, wantTranslation) {
+        val res = result ?: return@LaunchedEffect
+        if (!wantTranslation || lang.isBlank()) return@LaunchedEffect
+        val lines = res.lines
+        for ((i, line) in lines.withIndex()) {
+            if (i > 60) break
+            if (line.sub != null || line.text.isBlank()) continue
+            val t = Translate.line(context, line.text, lang) ?: continue
+            subs = subs + (i to t)
+            Translate.breathe()
+        }
+    }
+
+    val lines = result?.lines ?: emptyList()
+    val timed = result?.timed == true
+    val activeIdx = if (timed) {
+        var idx = -1
+        for (i in lines.indices) {
+            val t = lines[i].timeMs ?: continue
+            if (t <= positionMs) idx = i else break
+        }
+        idx
+    } else -1
+
+    val listState = rememberLazyListState()
+    LaunchedEffect(activeIdx) {
+        if (timed && activeIdx >= 0) {
+            listState.animateScrollToItem((activeIdx - 1).coerceAtLeast(0))
+        }
     }
 
     Card(
         Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)),
         shape = RoundedCornerShape(18.dp),
     ) {
-        Column(Modifier.padding(18.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.padding(vertical = 16.dp)) {
+            Row(
+                Modifier.padding(horizontal = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Icon(
                     AppIcons.Lines,
                     contentDescription = null,
@@ -369,21 +426,123 @@ private fun LyricsCard(track: Track) {
                     "Lyrics",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    "Source: " + (result?.source ?: (if (loading) "…" else "—")),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Spacer(Modifier.height(10.dp))
+
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 220.dp)
-                    .verticalScroll(rememberScrollState()),
+                    .heightIn(max = 330.dp)
             ) {
-                Text(
-                    lyrics ?: "Loading lyrics…",
-                    style = MaterialTheme.typography.bodyMedium,
-                    lineHeight = 22.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                if (loading) {
+                    Text(
+                        "Loading lyrics…",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 18.dp),
+                    )
+                } else {
+                    LazyColumn(
+                        state = listState,
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                            start = 18.dp, end = 18.dp, top = 44.dp, bottom = 44.dp
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(13.dp),
+                    ) {
+                        itemsIndexed(lines) { i, line ->
+                            val active = i == activeIdx
+                            val scale by animateFloatAsState(
+                                targetValue = if (active && !reduce) 1.09f else 1f,
+                                animationSpec = spring(dampingRatio = 0.65f, stiffness = 260f),
+                                label = "lyricScale",
+                            )
+                            val alpha by animateFloatAsState(
+                                targetValue = when {
+                                    !timed -> 0.92f
+                                    active -> 1f
+                                    activeIdx >= 0 && kotlin.math.abs(i - activeIdx) <= 2 -> 0.62f
+                                    else -> 0.3f
+                                },
+                                animationSpec = tween(380),
+                                label = "lyricAlpha",
+                            )
+                            val accent = MaterialTheme.colorScheme.primary
+                            val mainColor = if (active) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .graphicsLayer {
+                                        scaleX = scale
+                                        scaleY = scale
+                                        this.alpha = alpha
+                                    }
+                            ) {
+                                Text(
+                                    line.text,
+                                    fontSize = if (active) 23.sp else 18.sp,
+                                    fontWeight = if (active) FontWeight.ExtraBold else FontWeight.Medium,
+                                    lineHeight = if (active) 30.sp else 25.sp,
+                                    color = mainColor,
+                                    style = if (active && !reduce) {
+                                        TextStyle(
+                                            shadow = Shadow(
+                                                color = accent.copy(alpha = 0.85f),
+                                                blurRadius = 24f,
+                                            )
+                                        )
+                                    } else {
+                                        TextStyle.Default
+                                    },
+                                )
+                                val sub = line.sub ?: subs[i]
+                                if (sub != null) {
+                                    Text(
+                                        sub,
+                                        fontSize = 13.sp,
+                                        lineHeight = 18.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    // soft fade at the edges, like the reference lyrics view
+                    Box(
+                        Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .height(38.dp)
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(
+                                        MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                                        Color.Transparent,
+                                    )
+                                )
+                            )
+                    )
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(38.dp)
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(
+                                        Color.Transparent,
+                                        MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                                    )
+                                )
+                            )
+                    )
+                }
             }
         }
     }

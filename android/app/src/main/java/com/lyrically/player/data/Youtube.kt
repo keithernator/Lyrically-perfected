@@ -118,28 +118,93 @@ object Youtube {
         }.getOrNull()
     }
 
-    /** VTT/SRV3/TTML-ish caption text -> readable lines. */
+    /**
+     * Convert YouTube caption payloads (WebVTT, srv3/xml3, TTML) to LRC so the
+     * synced-lyrics view can follow them line by line.
+     */
     internal fun parseCaptions(raw: String): String? {
         val text = raw.trim()
         if (text.isEmpty()) return null
-        val out = LinkedHashSet<String>()
+        val cues = ArrayList<Pair<Long, String>>()
+
         if (text.startsWith("<")) {
-            // srv3 / ttml / xml3: <text ...>line</text>
-            Regex("<text[^>]*>(.*?)</text>", RegexOption.DOT_MATCHES_ALL)
+            // srv3 / xml3: <text start="5120" dur="3200">line</text> (ms)
+            Regex("<text[^>]*start=\"(\\d+)\"[^>]*>(.*?)</text>", RegexOption.DOT_MATCHES_ALL)
                 .findAll(text)
                 .forEach { m ->
-                    decodeEntities(m.groupValues[1].replace(Regex("<[^>]+>"), ""))
-                        .trim().ifBlank { null }?.let { out += it }
+                    val t = decodeEntities(m.groupValues[2].replace(Regex("<[^>]+>"), ""))
+                        .trim().ifBlank { null } ?: return@forEach
+                    cues += m.groupValues[1].toLong() to t
                 }
+            if (cues.isEmpty()) {
+                // TTML: <p begin="00:00:05.12" end="...">line</p>
+                Regex("<p[^>]*begin=\"([0-9:.]+)\"[^>]*>(.*?)</p>", RegexOption.DOT_MATCHES_ALL)
+                    .findAll(text)
+                    .forEach { m ->
+                        val t = decodeEntities(m.groupValues[2].replace(Regex("<[^>]+>"), ""))
+                            .trim().ifBlank { null } ?: return@forEach
+                        cues += parseTtmlTime(m.groupValues[1]) to t
+                    }
+            }
         } else {
-            // WebVTT / LRC-ish
-            text.lineSequence()
-                .map { decodeEntities(it.replace(Regex("<[^>]+>"), "")).trim() }
-                .filter { it.isNotEmpty() && !it.startsWith("WEBVTT") && !it.contains("-->") && !it.startsWith("Kind:") && !it.startsWith("Language:") && !Regex("^\\d+$").matches(it) }
-                .forEach { out += it }
+            // WebVTT: cue blocks "00:00:05.120 --> 00:00:08.300" followed by text lines
+            var cueMs = -1L
+            for (line in text.lineSequence()) {
+                val l = decodeEntities(line.replace(Regex("<[^>]+>"), "")).trim()
+                val arrow = l.indexOf("-->")
+                if (arrow >= 0) {
+                    cueMs = parseVttTime(l.substring(0, arrow).trim())
+                    continue
+                }
+                if (l.isEmpty()) {
+                    cueMs = -1
+                    continue
+                }
+                if (cueMs >= 0 && !l.startsWith("WEBVTT") &&
+                    !l.startsWith("Kind:") && !l.startsWith("Language:")
+                ) {
+                    cues += cueMs to l
+                }
+            }
         }
-        val joined = out.joinToString("\n").trim()
-        return joined.ifBlank { null }
+
+        if (cues.isEmpty()) return null
+        // sort + drop exact duplicates; keep consecutive repeats only once
+        val sorted = cues.sortedBy { it.first }
+        val out = ArrayList<String>()
+        var last: Pair<Long, String>? = null
+        for (c in sorted) {
+            if (c == last) continue
+            out += "[${lrcTime(c.first)}]${c.second}"
+            last = c
+        }
+        return out.joinToString("\n").ifBlank { null }
+    }
+
+    private fun parseVttTime(s: String): Long {
+        val p = s.split(":")
+        if (p.size < 2) return -1L
+        return try {
+            val (h, m) = if (p.size >= 3) p[0].toLong() to p[1].toLong() else 0L to p[0].toLong()
+            val sec = p.last()
+            h * 3_600_000 + m * 60_000 + (sec.toDouble() * 1000).toLong()
+        } catch (e: Exception) {
+            -1L
+        }
+    }
+
+    private fun parseTtmlTime(s: String): Long {
+        return if (s.endsWith("ms")) s.removeSuffix("ms").toLongOrNull() ?: -1L
+        else if (s.endsWith("s") && !s.contains(":")) ((s.removeSuffix("s").toDoubleOrNull() ?: -1.0) * 1000).toLong()
+        else parseVttTime(s)
+    }
+
+    private fun lrcTime(ms: Long): String {
+        val totalSec = ms / 1000
+        val min = totalSec / 60
+        val sec = totalSec % 60
+        val hundredths = (ms % 1000) / 10
+        return "%02d:%02d.%02d".format(min, sec, hundredths)
     }
 
     internal const val UA =

@@ -51,6 +51,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -63,6 +64,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -79,9 +83,11 @@ import com.lyrically.player.data.Backgrounds
 import com.lyrically.player.data.Cloud
 import com.lyrically.player.data.Downloader
 import com.lyrically.player.data.History
+import com.lyrically.player.data.HistoryEntry
 import com.lyrically.player.data.Library
 import com.lyrically.player.data.LocalMedia
 import com.lyrically.player.data.LyricsProviders
+import com.lyrically.player.data.Playlist
 import com.lyrically.player.data.Playlists
 import com.lyrically.player.data.SearchRepository
 import com.lyrically.player.data.Settings
@@ -96,7 +102,9 @@ import com.lyrically.player.ui.Artwork
 import com.lyrically.player.ui.Avatar
 import com.lyrically.player.ui.LyricallyTheme
 import com.lyrically.player.ui.MiniPlayer
+import com.lyrically.player.ui.PhotoOverlay
 import com.lyrically.player.ui.PlayerSheet
+import com.lyrically.player.ui.SongBackground
 import com.lyrically.player.ui.SplashLogo
 import com.lyrically.player.ui.TrackRow
 import com.lyrically.player.ui.revealOnEnter
@@ -138,19 +146,31 @@ class MainActivity : ComponentActivity() {
                     buildController(context) { controller = it }
                 }
 
-                AppRoot(
-                    controller = controller,
-                    darkTheme = darkTheme,
-                    reduceMotion = reduceMotion,
-                    onToggleTheme = {
-                        darkTheme = !darkTheme
-                        LyricallyApp.prefs.edit().putBoolean("dark_theme", darkTheme).apply()
-                    },
-                    onToggleMotion = {
-                        reduceMotion = !reduceMotion
-                        LyricallyApp.prefs.edit().putBoolean("reduce_motion", reduceMotion).apply()
-                    },
-                )
+                // Fit the design to the phone's width so nothing looks
+                // oversized or oddly small on unusual screens.
+                val configuration = LocalConfiguration.current
+                val baseDensity = LocalDensity.current
+                val uiScale = (configuration.screenWidthDp / 411f).coerceIn(0.88f, 1.15f)
+                CompositionLocalProvider(
+                    LocalDensity provides Density(
+                        baseDensity.density * uiScale,
+                        baseDensity.fontScale,
+                    )
+                ) {
+                    AppRoot(
+                        controller = controller,
+                        darkTheme = darkTheme,
+                        reduceMotion = reduceMotion,
+                        onToggleTheme = {
+                            darkTheme = !darkTheme
+                            LyricallyApp.prefs.edit().putBoolean("dark_theme", darkTheme).apply()
+                        },
+                        onToggleMotion = {
+                            reduceMotion = !reduceMotion
+                            LyricallyApp.prefs.edit().putBoolean("reduce_motion", reduceMotion).apply()
+                        },
+                    )
+                }
             }
         }
     }
@@ -193,9 +213,25 @@ private fun AppRoot(
         )
     }
     var dataVersion by remember { mutableIntStateOf(0) }
-    val playlists = remember(dataVersion) { Playlists.list(context) }
-    val history = remember(dataVersion) { History.list(context) }
-    val continueListening = remember(dataVersion) { History.recentTracks(context) }
+
+    // Perf fix: JSON stores are read off the composition thread; previously
+    // every play (dataVersion++) re-read them synchronously during
+    // recomposition and caused visible stutter.
+    var playlists by remember { mutableStateOf<List<Playlist>>(emptyList()) }
+    var history by remember { mutableStateOf<List<HistoryEntry>>(emptyList()) }
+    var continueListening by remember { mutableStateOf<List<Track>>(emptyList()) }
+    var recommendations by remember { mutableStateOf<List<Track>>(emptyList()) }
+    LaunchedEffect(dataVersion) {
+        val loaded = withContext(Dispatchers.IO) {
+            val p = Playlists.list(context)
+            val h = History.list(context)
+            val c = History.recentTracks(context)
+            Triple(p, h, c)
+        }
+        playlists = loaded.first
+        history = loaded.second
+        continueListening = loaded.third
+    }
 
     val offlineTracks by LyricallyApp.offlineTracks.collectAsStateWithLifecycle()
     val settingsVersion by LyricallyApp.settingsVersion.collectAsStateWithLifecycle()
@@ -209,8 +245,11 @@ private fun AppRoot(
         trending = SearchRepository.trendingAllTime() +
             SearchRepository.trendingYouTube(context)
     }
-    val recommendations = remember(dataVersion, trending, libraryTracks) {
-        SearchRepository.recommend(History.list(context), trending + libraryTracks)
+    LaunchedEffect(dataVersion, trending, libraryTracks) {
+        val rec = withContext(Dispatchers.IO) {
+            SearchRepository.recommend(History.list(context), trending + libraryTracks)
+        }
+        recommendations = rec
     }
 
     /* ---------- player ---------- */
@@ -283,17 +322,19 @@ private fun AppRoot(
     /* ============================ UI ============================ */
 
     Box(Modifier.fillMaxSize()) {
-        /* blurry, transparent user background */
-        val bgFile = remember(settingsVersion) { Backgrounds.file(context) }
-        if (bgFile != null) {
-            AsyncImage(
-                model = bgFile,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                alpha = Settings.bgOpacity(context),
-                modifier = Modifier.fillMaxSize(),
-            )
+        /* background: song-colored gradient + optional blurry photo overlay */
+        SongBackground(current?.artworkUri)
+        var bgFile by remember { mutableStateOf<java.io.File?>(null) }
+        var bgOpacity by remember { mutableStateOf(0.18f) }
+        LaunchedEffect(settingsVersion) {
+            withContext(Dispatchers.IO) {
+                val f = Backgrounds.file(context)
+                val o = Settings.bgOpacity(context)
+                bgFile = f
+                bgOpacity = o
+            }
         }
+        PhotoOverlay(bgFile, bgOpacity)
 
         if (showIntro) {
             IntroScreen()

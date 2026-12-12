@@ -29,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,8 +39,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -90,21 +93,21 @@ fun SearchScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
+    var recentVersion by remember { mutableStateOf(0) }
+    val recent = remember(recentVersion) { com.lyrically.player.data.RecentSearches.list(context) }
+
     fun search() {
         val q = query.trim()
         SearchStateHolder.query = q
         SearchStateHolder.backendName = backend.name
         if (q.isEmpty()) return
-        if (backend == SearchRepository.Backend.YOUTUBE && com.lyrically.player.data.Settings.youtubeApiKey(context).isBlank()) {
-            SearchStateHolder.error = "Add your YouTube Data API key in Settings to search here."
-            SearchStateHolder.results = emptyList()
-            return
-        }
         if (backend == SearchRepository.Backend.SPOTIFY && com.lyrically.player.data.Settings.spotifyClientId(context).isBlank()) {
             SearchStateHolder.error = "Add your Spotify app credentials in Settings to search here."
             SearchStateHolder.results = emptyList()
             return
         }
+        com.lyrically.player.data.RecentSearches.add(context, q)
+        recentVersion++
         scope.launch {
             loading = true
             SearchStateHolder.error = null
@@ -205,23 +208,105 @@ fun SearchScreen(
         }
 
         if (results.isEmpty() && !loading && error == null) {
-            item(key = "empty") {
-                Column(
-                    Modifier.fillMaxWidth().revealOnEnter().padding(vertical = 30.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+            if (recent.isNotEmpty()) {
+                item(key = "recent-head") {
+                    Row(
+                        Modifier.fillMaxWidth().revealOnEnter(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "Recent searches",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = {
+                            com.lyrically.player.data.RecentSearches.clear(context)
+                            recentVersion++
+                        }) { Text("Clear") }
+                    }
+                }
+                itemsIndexed(recent, key = { _, s -> "recent-$s" }) { _, s ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                            .padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            AppIcons.Clock,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            s,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable {
+                                    query = s
+                                    search()
+                                },
+                        )
+                        IconButton(onClick = {
+                            query = s
+                        }) {
+                            Icon(AppIcons.Enter, contentDescription = "Use this search")
+                        }
+                        IconButton(onClick = {
+                            com.lyrically.player.data.RecentSearches.remove(context, s)
+                            recentVersion++
+                        }) {
+                            Icon(AppIcons.Close, contentDescription = "Remove")
+                        }
+                    }
+                }
+            } else {
+                item(key = "empty") {
+                    Column(
+                        Modifier.fillMaxWidth().revealOnEnter().padding(vertical = 30.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Icon(
+                            AppIcons.Search,
+                            contentDescription = null,
+                            modifier = Modifier.size(40.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            "Search the web for music to play and save offline.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+
+        if (results.isNotEmpty()) {
+            item(key = "results-head") {
+                Row(
+                    Modifier.fillMaxWidth().revealOnEnter(),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        AppIcons.Search,
-                        contentDescription = null,
-                        modifier = Modifier.size(40.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(10.dp))
                     Text(
-                        "Search the web for music to play and save offline.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        "${results.size} results",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.weight(1f),
                     )
+                    OutlinedButton(onClick = { onPlayQueue(results, 0) }) {
+                        Icon(AppIcons.Play, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Play all")
+                    }
                 }
             }
         }

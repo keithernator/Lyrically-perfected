@@ -513,8 +513,8 @@ object SearchRepository {
 
 /** Lyrics: bundled text first, then the enabled multi-provider engine. */
 object LyricsRepository {
-    suspend fun forTrack(context: android.content.Context, track: Track): String = withContext(Dispatchers.IO) {
-        track.lyrics?.let { return@withContext it }
-        LyricsProviders.forTrack(context, track) ?: "Lyrics not found for this song."
+    suspend fun forTrack(context: android.content.Context, track: Track): LyricsResult = withContext(Dispatchers.IO) {
+        LyricsProviders.forTrack(context, track)
+            ?: LyricsResult("—", listOf(LyricLine(null, "Lyrics not found for this song.")))
     }
 }

@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.lyrically.player.data.Track
 import com.lyrically.player.data.formatTime
 import kotlinx.coroutines.Dispatchers
@@ -128,9 +129,15 @@ fun Artwork(
             val bitmap by produceState<ImageBitmap?>(null, uri) {
                 value = withContext(Dispatchers.IO) {
                     try {
-                        BitmapFactory.decodeStream(
-                            context.assets.open(uri.removePrefix("asset:///"))
-                        )?.asImageBitmap()
+                        val path = uri.removePrefix("asset:///")
+                        // decode at display size (perf: never decode full-res art)
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        context.assets.open(path).use { BitmapFactory.decodeStream(it, null, bounds) }
+                        var sample = 1
+                        while (bounds.outWidth / (sample * 2) >= 384) sample *= 2
+                        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+                        context.assets.open(path).use { BitmapFactory.decodeStream(it, null, opts) }
+                            ?.asImageBitmap()
                     } catch (e: Exception) {
                         null
                     }
@@ -149,12 +156,22 @@ fun Artwork(
             }
         }
 
-        else -> AsyncImage(
-            model = uri,
-            contentDescription = null,
-            contentScale = contentScale,
-            modifier = m,
-        )
+        else -> {
+            val context = LocalContext.current
+            val model = remember(uri) {
+                ImageRequest.Builder(context)
+                    .data(uri)
+                    .size(384) // decode at display size, not full resolution
+                    .crossfade(220)
+                    .build()
+            }
+            AsyncImage(
+                model = model,
+                contentDescription = null,
+                contentScale = contentScale,
+                modifier = m,
+            )
+        }
     }
 }
 
@@ -201,7 +218,7 @@ private fun drawEq(scope: DrawScope, t: Float, active: Boolean, color: Color) {
 
 /** Hover/press scale feedback shared by tappable surfaces. */
 @Composable
-private fun Modifier.pressScale(): Modifier {
+internal fun Modifier.pressScale(): Modifier {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val hovered by interaction.collectIsHoveredAsState()

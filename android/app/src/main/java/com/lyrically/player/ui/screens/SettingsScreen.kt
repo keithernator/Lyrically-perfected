@@ -29,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -234,7 +235,14 @@ fun SettingsScreen(
 
         /* ------------- appearance ------------- */
         item(key = "lyrics") {
-            SettingsCard("Lyrics providers", "Choose where lyrics come from (tap to enable or disable)") {
+            val langOptions = listOf(
+                "en" to "English", "fil" to "Filipino", "es" to "Español",
+                "ko" to "한국어", "ja" to "日本語", "zh" to "中文",
+                "id" to "Indonesia", "fr" to "Français", "de" to "Deutsch", "ar" to "العربية",
+            )
+            var lang by remember { mutableStateOf(Settings.lyricsLanguage(context)) }
+            var translate by remember { mutableStateOf(Settings.translationEnabled(context)) }
+            SettingsCard("Lyrics", "Providers, language and translation") {
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -255,6 +263,61 @@ fun SettingsScreen(
                         modifier = Modifier.weight(1f),
                     )
                     Icon(AppIcons.ChevronRight, contentDescription = null)
+                }
+                HorizontalDivider(Modifier.padding(vertical = 10.dp))
+                Text(
+                    "Default language",
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    "Original lyrics are shown with the translation underneath.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    langOptions.forEach { (code, label) ->
+                        val selected = code == lang
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(
+                                    if (selected) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.surfaceVariant
+                                )
+                                .clickable {
+                                    lang = code
+                                    Settings.setLyricsLanguage(context, code)
+                                }
+                                .padding(horizontal = 16.dp, vertical = 9.dp),
+                        ) {
+                            Text(
+                                label,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Show translation",
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(
+                        checked = translate,
+                        onCheckedChange = {
+                            translate = it
+                            Settings.setTranslationEnabled(context, it)
+                        },
+                    )
                 }
             }
         }
