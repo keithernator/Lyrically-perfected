@@ -73,11 +73,10 @@ jobs:
           NOTES="$(cat <<EOF
           Native Android app (Kotlin + Jetpack Compose + Media3). Download the APK, allow installs from this source, install.
 
-          **What's new in v0.8.0** — the karaoke glow got a show:
-          - **Per-letter glow:** every letter now brightens and gains its glow smoothly, exactly as the singer reaches it — sung letters glow, unsung letters stay dim with no glow at all (no more hard cut across the line).
-          - **A little star hops word to word** at the singing point with a springy bounce and a pop of sparks, leaving a **broken (dashed) glowing trail** behind it and a soft halo — it fades in when the line starts and out when it ends.
-          - Word-accurate where word timings exist, smooth even sweep otherwise; 250 ms follow, band-gated scroll and the line pulse unchanged; reduced-motion keeps the static highlight.
-          - v0.7.x features kept: AZLyrics provider, karaoke fill, track actions, View artist/album, wave identity, ocean-blue theme, song-colored background, translations, screen auto-fit.
+          **What's new in v0.9.0** — YouTube Music search + a star that flies to the beat:
+          - **Search queries YouTube Music** (not plain YouTube): results are actual songs — the Songs shelf first, then the top result and music videos. If Music is unreachable, the plain-YouTube fallback now keeps only results that look like real music (song-length durations, no trailers/tutorials/podcasts).
+          - **The karaoke star now flies smoothly across the line** on a gentle wave — no more word-to-word hopping — and its halo, shockwave ring and sparks **pulse on the beat**, detected live from the playing audio itself (a pass-through audio tap with rolling-energy onset detection; the audio is untouched).
+          - v0.8.x features kept: per-letter karaoke glow, broken glowing trail, AZLyrics provider, track actions, View artist/album, wave identity, ocean-blue theme, song-colored background, translations, screen auto-fit.
 
           **Important:** streaming or saving media from YouTube outside the official apps violates YouTube's Terms of Service and may implicate copyright depending on your country and what you play. The YouTube integration is provided for the app owner's personal use — you are responsible for how you use it. Likewise, AZLyrics' pages prohibit third-party use; the AZLyrics provider is for the app owner's personal reference only.
 

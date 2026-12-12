@@ -15,8 +15,9 @@ sideloading), so no signing setup is needed.
 lock-screen/notification controls, **synced lyrics on every song** (tap the
 song art): the current line glows, scales up and scrolls automatically — and
 the glow **lights each letter smoothly, karaoke-style, as the singer sings
-it** (word-accurate where word timings exist), with a little star that hops
-word to word at the singing point trailing a broken glowing line.
+it** (word-accurate where word timings exist), with a little star that flies
+across the line trailing a broken glowing line — its halo, ring and sparks
+**pulse on the beat** detected live from the playing audio.
 
 **Library & offline** — any result can be saved for offline playback
 (`filesDir/offline/`), demo catalog bundled as app assets. The **Library** tab
@@ -36,7 +37,10 @@ metadata).
   deep links to the Spotify app — you supply a (free) *client id/secret*
 - **YouTube**: plays **inside the app** — search, stream the audio, save it
   offline — via the open-source [NewPipe Extractor](https://github.com/TeamNewPipe/NewPipeExtractor).
-  No API key needed. (An optional YouTube Data API key in Settings additionally
+  No API key needed. **Search queries YouTube Music first**, so results are
+  actual songs (Songs shelf, top result, music videos) — not random videos;
+  the plain-YouTube fallback keeps only results that look like real music.
+  (An optional YouTube Data API key in Settings additionally
   enables the YouTube charts row under Trending.)
 
 **Accounts, history, recommendations** — register/log in (stored locally with

@@ -64,6 +64,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
@@ -86,6 +87,7 @@ import com.lyrically.player.data.Track
 import com.lyrically.player.data.TrackSource
 import com.lyrically.player.data.Translate
 import com.lyrically.player.data.formatTime
+import com.lyrically.player.player.BeatBus
 import com.lyrically.player.player.PlayerState
 import kotlin.math.PI
 import kotlin.math.cos
@@ -617,9 +619,10 @@ private fun SyncedLyricsBody(
  * Karaoke-style active line. Every letter smoothly brightens and gains its
  * glow exactly as the singer reaches it — unsung letters stay dim with no
  * glow at all. Where per-word timings exist the fill lands word by word;
- * otherwise it sweeps evenly across the line's duration. A little star hops
- * word to word at the singing point, leaving a broken (dashed) glowing trail
- * behind it.
+ * otherwise it sweeps evenly across the line's duration. A little star flies
+ * smoothly across at the singing point on a gentle wave, leaving a broken
+ * (dashed) glowing trail behind it, and its halo, ring and sparks pulse on
+ * the beat detected from the playing audio.
  */
 @Composable
 private fun KaraokeLine(
@@ -697,20 +700,14 @@ private fun KaraokeLine(
         }
     }
 
-    // Star hops word to word along the singing point.
-    val hop = remember { Animatable(0f) }
-    val wordStarts = remember(text) {
-        Regex("\\S+").findAll(text).map { it.range.first }.toList()
-    }
-    val posC = p * text.length
-    var wIdx = -1
-    for ((idx, s0) in wordStarts.withIndex()) {
-        if (s0 <= posC) wIdx = idx else break
-    }
-    LaunchedEffect(wIdx) {
-        if (wIdx >= 0) {
-            hop.snapTo(1f)
-            hop.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 620f))
+    // The star flies smoothly across the line; its pop, halo and sparks
+    // pulse on the beat detected from the playing audio.
+    val beat = BeatBus.beatState.value
+    val pulse = remember { Animatable(0f) }
+    LaunchedEffect(beat) {
+        if (beat > 0) {
+            pulse.snapTo(1f)
+            pulse.animateTo(0f, tween(320))
         }
     }
 
@@ -725,18 +722,19 @@ private fun KaraokeLine(
             val starAlpha =
                 (minOf(p * 10f, 1f) * minOf((1f - p) * 10f, 1f)).coerceIn(0f, 1f)
             if (starAlpha > 0.01f) {
-                val h = hop.value
+                val pv = pulse.value
                 val cx = size.width * p
-                val cy = size.height * 0.44f - 14f * h
+                // Gentle undulating flight path, driven by progress (no idle clock).
+                val cy = size.height * 0.44f - 3.5f * sin(p * PI * 5).toFloat() - 5f * pv
 
-                // Broken (dashed) glowing trail behind the star.
+                // Broken (dashed) glowing trail behind the star, shimmering on the beat.
                 val trailStart = maxOf(0f, cx - 130f)
                 if (cx - trailStart > 8f) {
                     drawLine(
                         brush = Brush.horizontalGradient(
                             colors = listOf(
                                 glowColor.copy(alpha = 0f),
-                                glowColor.copy(alpha = 0.8f * starAlpha),
+                                glowColor.copy(alpha = (0.65f + 0.35f * pv) * starAlpha),
                             ),
                             startX = trailStart,
                             endX = cx,
@@ -749,12 +747,22 @@ private fun KaraokeLine(
                     )
                 }
 
-                // Soft halo + the star itself (pops bigger while it hops).
-                val halo = 5.2f * (1f + 0.5f * h)
+                // Beat ring: a soft shockwave ring snaps out on every beat.
+                if (pv > 0.02f) {
+                    drawCircle(
+                        color = glowColor.copy(alpha = 0.45f * pv * starAlpha),
+                        radius = 9.5f * (1.5f + 3.4f * (1f - pv)),
+                        center = Offset(cx, cy),
+                        style = Stroke(width = 2.2f),
+                    )
+                }
+
+                // Soft halo + the star itself (pops bigger on the beat).
+                val halo = 5.2f * (1f + 0.55f * pv)
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            glowColor.copy(alpha = 0.5f * starAlpha),
+                            glowColor.copy(alpha = (0.45f + 0.35f * pv) * starAlpha),
                             glowColor.copy(alpha = 0f),
                         ),
                         center = Offset(cx, cy),
@@ -763,7 +771,7 @@ private fun KaraokeLine(
                     radius = halo * 2.6f,
                     center = Offset(cx, cy),
                 )
-                val r = 9.5f * (1f + 0.45f * h)
+                val r = 9.5f * (1f + 0.32f * pv)
                 val path = Path()
                 for (i in 0 until 10) {
                     val ang = -PI / 2 + i * PI / 5
@@ -775,16 +783,17 @@ private fun KaraokeLine(
                 path.close()
                 drawPath(path, color = Color(0xFFEAFDFF).copy(alpha = starAlpha))
 
-                // Little sparks fly off while the star jumps.
-                if (h > 0.03f) {
-                    for (k in 0 until 3) {
-                        val a = -0.8f - k * 1.9f
+                // Sparks fly outward on each beat.
+                if (pv > 0.03f) {
+                    for (k in 0 until 4) {
+                        val a = -0.6f - k * 1.35f
+                        val dist = r * (1.3f + 2.6f * (1f - pv))
                         drawCircle(
-                            color = glowColor.copy(alpha = 0.8f * h * starAlpha),
-                            radius = 1.8f + k,
+                            color = glowColor.copy(alpha = 0.8f * pv * starAlpha),
+                            radius = 1.8f + k * 0.6f,
                             center = Offset(
-                                cx + (cos(a) * r * 2.1f),
-                                cy + (sin(a) * r * 2.1f),
+                                cx + cos(a) * dist,
+                                cy + sin(a) * dist,
                             ),
                         )
                     }
