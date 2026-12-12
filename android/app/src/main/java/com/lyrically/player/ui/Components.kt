@@ -457,7 +457,6 @@ fun SplashLogo(size: Dp = 108.dp) {
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
             animation = tween(2200, easing = LinearEasing),
-            label = "logoT",
         ),
         label = "logoT",
     )
@@ -545,7 +544,6 @@ fun WaveIntroBackdrop(modifier: Modifier = Modifier) {
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
                 animation = tween(5200, easing = LinearEasing),
-                label = "roll",
             ),
             label = "roll",
         ).value
