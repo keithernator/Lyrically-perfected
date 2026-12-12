@@ -73,10 +73,10 @@ jobs:
           NOTES="$(cat <<EOF
           Native Android app (Kotlin + Jetpack Compose + Media3). Download the APK, allow installs from this source, install.
 
-          **What's new in v0.9.0** — YouTube Music search + a star that flies to the beat:
-          - **Search queries YouTube Music** (not plain YouTube): results are actual songs — the Songs shelf first, then the top result and music videos. If Music is unreachable, the plain-YouTube fallback now keeps only results that look like real music (song-length durations, no trailers/tutorials/podcasts).
-          - **The karaoke star now flies smoothly across the line** on a gentle wave — no more word-to-word hopping — and its halo, shockwave ring and sparks **pulse on the beat**, detected live from the playing audio itself (a pass-through audio tap with rolling-energy onset detection; the audio is untouched).
-          - v0.8.x features kept: per-letter karaoke glow, broken glowing trail, AZLyrics provider, track actions, View artist/album, wave identity, ocean-blue theme, song-colored background, translations, screen auto-fit.
+          **What's new in v0.10.0** — ElevenLabs transcription with your own key:
+          - **Transcribe songs into word-timed lyrics:** paste your own ElevenLabs API key in Settings → Transcription. When no lyrics provider has a song, Lyrically transcribes the audio with ElevenLabs speech-to-text (Scribe) and builds karaoke-ready lyrics with per-word timings — the glow sings along word for word.
+          - Works for any track with reachable audio (YouTube streams, saved offline songs, bundled tracks). ⚠️ Uses **your** ElevenLabs credits per audio minute; audio goes only to api.elevenlabs.io. Transcribing streaming audio carries the same personal-use caveats as the YouTube integration.
+          - v0.9.x features kept: YouTube Music search, beat-pulsing karaoke star, per-letter glow, AZLyrics provider, track actions, View artist/album, wave identity, ocean-blue theme, song-colored background, translations.
 
           **Important:** streaming or saving media from YouTube outside the official apps violates YouTube's Terms of Service and may implicate copyright depending on your country and what you play. The YouTube integration is provided for the app owner's personal use — you are responsible for how you use it. Likewise, AZLyrics' pages prohibit third-party use; the AZLyrics provider is for the app owner's personal reference only.
 

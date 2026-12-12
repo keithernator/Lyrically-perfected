@@ -229,6 +229,7 @@ object Settings {
         val youtubeApiKey: String = "",
         val spotifyClientId: String = "",
         val spotifyClientSecret: String = "",
+        val elevenLabsApiKey: String = "",
         val bgImageFile: String = "",
         val bgOpacity: Float = 0.18f,
         val lyricsProviders: String = "",
@@ -242,6 +243,7 @@ object Settings {
             youtubeApiKey = o.optString("youtubeApiKey", ""),
             spotifyClientId = o.optString("spotifyClientId", ""),
             spotifyClientSecret = o.optString("spotifyClientSecret", ""),
+            elevenLabsApiKey = o.optString("elevenLabsApiKey", ""),
             bgImageFile = o.optString("bgImageFile", ""),
             bgOpacity = o.optDouble("bgOpacity", 0.18).toFloat(),
             lyricsProviders = o.optString("lyricsProvidersV2", ""),
@@ -254,6 +256,7 @@ object Settings {
         put("youtubeApiKey", keys.youtubeApiKey)
         put("spotifyClientId", keys.spotifyClientId)
         put("spotifyClientSecret", keys.spotifyClientSecret)
+        put("elevenLabsApiKey", keys.elevenLabsApiKey)
         put("bgImageFile", keys.bgImageFile)
         put("bgOpacity", keys.bgOpacity.toDouble())
         put("lyricsProvidersV2", keys.lyricsProviders)
@@ -264,6 +267,7 @@ object Settings {
     fun youtubeApiKey(context: Context): String = load(context).youtubeApiKey
     fun spotifyClientId(context: Context): String = load(context).spotifyClientId
     fun spotifyClientSecret(context: Context): String = load(context).spotifyClientSecret
+    fun elevenLabsApiKey(context: Context): String = load(context).elevenLabsApiKey
     fun bgImageFile(context: Context): String = load(context).bgImageFile
     fun bgOpacity(context: Context): Float = load(context).bgOpacity
     fun lyricsProviders(context: Context): String = load(context).lyricsProviders
@@ -278,6 +282,9 @@ object Settings {
 
     fun setSpotifyClientSecret(context: Context, v: String) =
         save(context, load(context).copy(spotifyClientSecret = v.trim()))
+
+    fun setElevenLabsApiKey(context: Context, v: String) =
+        save(context, load(context).copy(elevenLabsApiKey = v.trim()))
 
     fun setBgImageFile(context: Context, v: String) =
         save(context, load(context).copy(bgImageFile = v))

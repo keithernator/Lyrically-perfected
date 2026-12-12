@@ -527,6 +527,16 @@ object SearchRepository {
 object LyricsRepository {
     suspend fun forTrack(context: android.content.Context, track: Track): LyricsResult = withContext(Dispatchers.IO) {
         LyricsProviders.forTrack(context, track)
-            ?: LyricsResult("—", listOf(LyricLine(Long.MAX_VALUE, "Lyrics not found for this song.")))
+            ?: run {
+                // Last resort: transcribe the audio with the user's own
+                // ElevenLabs key (Settings → Transcription), producing
+                // word-timed lyrics the karaoke glow can follow.
+                val lines = ElevenLabs.transcribe(context, track)
+                if (!lines.isNullOrEmpty()) {
+                    LyricsResult("ElevenLabs", lines)
+                } else {
+                    LyricsResult("—", listOf(LyricLine(Long.MAX_VALUE, "Lyrics not found for this song.")))
+                }
+            }
     }
 }

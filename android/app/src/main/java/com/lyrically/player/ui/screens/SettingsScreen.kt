@@ -81,6 +81,7 @@ fun SettingsScreen(
     var ytKey by remember { mutableStateOf(Settings.youtubeApiKey(context)) }
     var spId by remember { mutableStateOf(Settings.spotifyClientId(context)) }
     var spSecret by remember { mutableStateOf(Settings.spotifyClientSecret(context)) }
+    var elKey by remember { mutableStateOf(Settings.elevenLabsApiKey(context)) }
     var secretsVisible by remember { mutableStateOf(false) }
 
     val photoPicker = rememberLauncherForActivityResult(
@@ -225,6 +226,25 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     label = { Text("Spotify client secret") },
+                    visualTransformation = if (secretsVisible) VisualTransformation.None
+                    else PasswordVisualTransformation(),
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = elKey,
+                    onValueChange = {
+                        elKey = it
+                        Settings.setElevenLabsApiKey(context, it)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("ElevenLabs API key") },
+                    supportingText = {
+                        Text(
+                            "Optional: when lyrics are missing, transcribe the song " +
+                                "into word-timed lyrics with your ElevenLabs account"
+                        )
+                    },
                     visualTransformation = if (secretsVisible) VisualTransformation.None
                     else PasswordVisualTransformation(),
                 )

@@ -51,7 +51,14 @@ salted hashes, or via Firebase — see below), timestamped play history,
 reference design): BetterLyrics, BetterLyrics Portato, YouLyPlus, Binimum,
 lrc.red, LrcLib, KuGou, Megalobiz, **AZLyrics**, SimpMusic and YouTube
 captions. All enabled providers are queried in parallel; the first good
-result wins. LRC and TTML timings are kept so lyrics highlight line by line. The implementations are
+result wins. LRC and TTML timings are kept so lyrics highlight line by line.
+
+**ElevenLabs transcription (bring your own key)** — paste your own ElevenLabs
+API key in Settings → Transcription. When no provider has lyrics for a song,
+Lyrically can transcribe the song's audio with ElevenLabs' speech-to-text
+(Scribe) into **word-timed lyrics** — and the karaoke glow follows them word
+for word. ⚠️ Transcription uses **your** ElevenLabs credits (per audio
+minute); the audio is sent only to api.elevenlabs.io with your key. The implementations are
 clean-room clients for each service's public API. Settings → Lyrics also offers
 a **default language** with the translation shown underneath each original
 line (MyMemory machine translation, cached on-device).
