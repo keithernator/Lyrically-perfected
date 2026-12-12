@@ -244,7 +244,7 @@ object Settings {
             spotifyClientSecret = o.optString("spotifyClientSecret", ""),
             bgImageFile = o.optString("bgImageFile", ""),
             bgOpacity = o.optDouble("bgOpacity", 0.18).toFloat(),
-            lyricsProviders = o.optString("lyricsProviders", ""),
+            lyricsProviders = o.optString("lyricsProvidersV2", ""),
             lyricsLanguage = o.optString("lyricsLanguage", "en"),
             translationEnabled = o.optBoolean("translationEnabled", true),
         )
@@ -256,7 +256,7 @@ object Settings {
         put("spotifyClientSecret", keys.spotifyClientSecret)
         put("bgImageFile", keys.bgImageFile)
         put("bgOpacity", keys.bgOpacity.toDouble())
-        put("lyricsProviders", keys.lyricsProviders)
+        put("lyricsProvidersV2", keys.lyricsProviders)
         put("lyricsLanguage", keys.lyricsLanguage)
         put("translationEnabled", keys.translationEnabled)
     })

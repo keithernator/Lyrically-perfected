@@ -16,6 +16,8 @@ data class LyricLine(
     val timeMs: Long?,
     val text: String,
     val sub: String? = null,
+    /** Per-word start times in ms (when the source provides them) — powers the karaoke fill. */
+    val wordStarts: List<Long>? = null,
 )
 
 /** Parsed lyrics from one provider. */
@@ -94,28 +96,32 @@ object LyricsParser {
         collectJsonEntries(root, entries, depth)
         if (entries.isEmpty()) return emptyList()
 
-        // first pass: gather raw (time, text, sub) — time unit decided per payload
-        class R(val time: Long?, val text: String, val sub: String?)
+        // first pass: gather raw (time, text, sub, wordStarts) — time unit decided per payload
+        class R(val time: Long?, val text: String, val sub: String?, val words: List<Long>?)
         val rows = ArrayList<R>()
         for (e in entries) {
             when (e) {
-                is String -> if (e.isNotBlank()) rows += R(null, e.trim(), null)
+                is String -> if (e.isNotBlank()) rows += R(null, e.trim(), null, null)
                 is JSONObject -> {
                     val words = e.optJSONArray("words")
                     if (words != null && words.length() > 0) {
                         val sb = StringBuilder()
-                        var startMs: Long? = null
+                        val starts = ArrayList<Long>()
                         for (i in 0 until words.length()) {
                             val w = words.optJSONObject(i) ?: continue
                             val s = w.optString("string", "").ifBlank { w.optString("text", "") }
-                            if (startMs == null) startMs = jsonTime(w)
+                            val t = jsonTime(w)
                             if (s.isNotBlank()) {
                                 if (sb.isNotEmpty() && !sb.endsWith(' ') && !s.startsWith(' ')) sb.append(' ')
                                 sb.append(s)
+                                starts += t ?: -1L
                             }
                         }
                         val s = sb.toString().trim()
-                        if (s.isNotEmpty()) rows += R(startMs, s, null)
+                        if (s.isNotEmpty()) {
+                            val clean = starts.map { it }.takeIf { l -> l.all { it >= 0 } && l.size > 1 }
+                            rows += R(starts.firstOrNull { it >= 0 }, s, null, clean)
+                        }
                     } else {
                         var s = ""
                         for (k in textKeys) {
@@ -127,7 +133,7 @@ object LyricsParser {
                         }
                         if (s.isBlank()) continue
                         val sub = subKeys.firstNotNullOfOrNull { k -> e.optString(k, "").trim().ifBlank { null } }
-                        rows += R(jsonTime(e), s, sub)
+                        rows += R(jsonTime(e), s, sub, null)
                     }
                 }
             }
@@ -137,7 +143,15 @@ object LyricsParser {
         // time unit: big integers are ms (YouLyPlus/SimpMusic); small values are seconds
         val ms = rows.any { (it.time ?: 0L) >= 1200 }
         val scaled = rows
-            .map { r -> LyricLine(r.time?.let { if (ms) it else it * 1000 }, r.text, r.sub) }
+            .map { r ->
+                val scale = { v: Long -> if (ms) v else v * 1000 }
+                LyricLine(
+                    r.time?.let { scale(it) },
+                    r.text,
+                    r.sub,
+                    r.words?.map { scale(it) },
+                )
+            }
             .sortedBy { it.timeMs ?: Long.MAX_VALUE }
         return pairTranslations(scaled)
     }
@@ -522,7 +536,56 @@ object LyricsProviders {
         val videoId = if (t.id.startsWith("yt-")) t.id.removePrefix("yt-") else t.id
         if (videoId.length !in 6..15) return@Provider null
         val body = httpGet("https://api-lyrics.simpmusic.org/v1/$videoId") ?: return@Provider null
-        clean(wordSoupLrc(body))
+        // return the raw word-JSON so per-word timings survive for the karaoke fill
+        clean(body)
+    }
+
+    private val azLyrics = Provider("AZLyrics") { t ->
+        fun slug(s: String) = s.lowercase().replace(Regex("[^a-z0-9]"), "")
+        // AZLyrics URLs are deterministic: /lyrics/<artistslug>/<songsung>.html
+        val direct = "https://www.azlyrics.com/lyrics/${slug(t.artist)}/${slug(t.title)}.html"
+        var html = httpGet(direct)
+        if (html == null || !html.contains("<!-- Usage of azlyrics.com content", ignoreCase = true)) {
+            // fall back to their search page and take the first matching song link
+            val q = URLEncoder.encode("${t.artist} ${t.title}", "UTF-8")
+            val search = httpGet("https://search.azlyrics.com/search.php?q=$q")
+                ?: httpGet("https://www.azlyrics.com/search.php?q=$q")
+            if (search != null) {
+                val links = Regex("https?://www\\.azlyrics\\.com/lyrics/[a-z0-9]+/[a-z0-9]+\\.html")
+                    .findAll(search).map { it.value }.distinct().toList()
+                val pick = links.firstOrNull { l ->
+                    l.contains("/" + slug(t.artist) + "/") ||
+                        l.contains("/" + slug(t.title) + ".html")
+                } ?: links.firstOrNull()
+                html = pick?.let { httpGet(it) }
+            }
+        }
+        extractAzLyrics(html ?: return@Provider null)
+    }
+
+    /**
+     * AZLyrics puts the lyric body in the first plain <div> right after its
+     * "Usage of azlyrics.com content…" comment. Falls back to the div after
+     * the artist header when the marker is missing.
+     */
+    private fun extractAzLyrics(html: String): String? {
+        val marker = html.indexOf("<!-- Usage of azlyrics.com content", ignoreCase = true)
+        val from = when {
+            marker >= 0 -> html.indexOf("<div", marker)
+            else -> {
+                val header = Regex("class=\"lyricsh\"", RegexOption.IGNORE_CASE).find(html)
+                    ?: return null
+                html.indexOf("<div", header.range.last)
+            }
+        }
+        if (from < 0) return null
+        val to = html.indexOf("</div>", from)
+        if (to < 0) return null
+        val inner = html.substring(from, to)
+        val withBreaks = inner
+            .replace(Regex("(?i)<br\\s*/?>"), "\n")
+            .replace(Regex("<[^>]+>"), "")
+        return clean(decodeEntities(withBreaks))
     }
 
     private val youtubeCaptions = Provider("YouTube captions") { t ->
@@ -540,6 +603,7 @@ object LyricsProviders {
         lrcLib,
         kuGou,
         megalobiz,
+        azLyrics,
         simpMusic,
         youtubeCaptions,
     )

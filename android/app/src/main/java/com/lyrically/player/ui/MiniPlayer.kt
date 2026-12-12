@@ -46,16 +46,20 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -66,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
+import com.lyrically.player.data.LyricLine
 import com.lyrically.player.data.LyricsRepository
 import com.lyrically.player.data.LyricsResult
 import com.lyrically.player.data.Settings
@@ -413,12 +418,16 @@ private fun SyncedLyrics(track: Track, positionMs: Long) {
 
     // The body below is a separate composable so this 250 ms position tick
     // only recomputes the active index — the lyric list itself recomposes
-    // only when the active line or content actually changes.
+    // only when the active line or content actually changes. The karaoke
+    // fill reads the position through this stable State (only that line
+    // re-renders each tick).
+    val posState = rememberUpdatedState(positionMs)
     SyncedLyricsBody(
         result = result,
         subs = subs,
         loading = loading,
         activeIdx = activeIdx,
+        posState = posState,
     )
 }
 
@@ -428,6 +437,7 @@ private fun SyncedLyricsBody(
     subs: Map<Int, String>,
     loading: Boolean,
     activeIdx: Int,
+    posState: State<Long> = remember { mutableStateOf(0L) },
 ) {
     val reduce = LocalReduceMotion.current
     val lines = result?.lines ?: emptyList()
@@ -532,23 +542,33 @@ private fun SyncedLyricsBody(
                                         this.alpha = alpha
                                     }
                             ) {
-                                Text(
-                                    line.text,
-                                    fontSize = if (active) 23.sp else 18.sp,
-                                    fontWeight = if (active) FontWeight.ExtraBold else FontWeight.Medium,
-                                    lineHeight = if (active) 30.sp else 25.sp,
-                                    color = mainColor,
-                                    style = if (active && !reduce) {
-                                        TextStyle(
-                                            shadow = Shadow(
-                                                color = accent.copy(alpha = 0.85f),
-                                                blurRadius = 24f,
+                                if (active && timed && !reduce) {
+                                    KaraokeLine(
+                                        line = line,
+                                        endMs = lines.drop(i + 1).firstNotNullOfOrNull { it.timeMs }
+                                            ?: (line.timeMs + 4000L),
+                                        posState = posState,
+                                        glowColor = accent,
+                                    )
+                                } else {
+                                    Text(
+                                        line.text,
+                                        fontSize = if (active) 23.sp else 18.sp,
+                                        fontWeight = if (active) FontWeight.ExtraBold else FontWeight.Medium,
+                                        lineHeight = if (active) 30.sp else 25.sp,
+                                        color = mainColor,
+                                        style = if (active && !reduce) {
+                                            TextStyle(
+                                                shadow = Shadow(
+                                                    color = accent.copy(alpha = 0.85f),
+                                                    blurRadius = 24f,
+                                                )
                                             )
-                                        )
-                                    } else {
-                                        TextStyle.Default
-                                    },
-                                )
+                                        } else {
+                                            TextStyle.Default
+                                        },
+                                    )
+                                }
                                 val sub = line.sub ?: subs[i]
                                 if (sub != null) {
                                     Text(
@@ -579,5 +599,84 @@ private fun SyncedLyricsBody(
                 }
             }
         }
+    }
+}
+
+/**
+ * Karaoke-style active line: the sung part is bright with a strong glow and
+ * fills across the line as the singer progresses (smoothly interpolated
+ * between the 250 ms position ticks). Where per-word timings exist the fill
+ * follows the words; otherwise it sweeps evenly across the line's duration.
+ */
+@Composable
+private fun KaraokeLine(
+    line: LyricLine,
+    endMs: Long,
+    posState: State<Long>,
+    glowColor: Color,
+) {
+    val startMs = line.timeMs
+    val pos = posState.value
+    val raw: Float = run {
+        val starts = line.wordStarts
+        if (starts != null && starts.size > 1) {
+            val words = line.text.split(Regex("\\s+")).filter { it.isNotEmpty() }
+            val totalLen = line.text.length.toFloat().coerceAtLeast(1f)
+            var wi = -1
+            for (j in starts.indices) {
+                if (starts[j] <= pos) wi = j else break
+            }
+            if (wi < 0 || words.isEmpty()) {
+                0f
+            } else {
+                val wiC = minOf(wi, words.size - 1)
+                val before = words.take(wiC).sumOf { it.length + 1 }.toFloat()
+                val wLen = (words.getOrNull(wiC)?.length ?: 1).toFloat()
+                val wStart = starts[minOf(wi, starts.size - 1)]
+                val wEnd = if (wi + 1 < starts.size) starts[wi + 1] else endMs
+                val intra = ((pos - wStart).toFloat() /
+                    (wEnd - wStart).coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
+                ((before + intra * wLen) / totalLen).coerceIn(0f, 1f)
+            }
+        } else {
+            ((pos - startMs).toFloat() /
+                (endMs - startMs).coerceAtLeast(800L).toFloat()).coerceIn(0f, 1f)
+        }
+    }
+    // tween keeps the fill gliding between position ticks
+    val p by animateFloatAsState(
+        targetValue = raw,
+        animationSpec = tween(340),
+        label = "karaoke",
+    )
+
+    val dimStyle = TextStyle(
+        shadow = Shadow(color = glowColor.copy(alpha = 0.35f), blurRadius = 18f),
+    )
+    val litStyle = TextStyle(
+        shadow = Shadow(color = glowColor.copy(alpha = 0.85f), blurRadius = 24f),
+    )
+    Box {
+        Text(
+            line.text,
+            fontSize = 23.sp,
+            fontWeight = FontWeight.ExtraBold,
+            lineHeight = 30.sp,
+            color = Color.White.copy(alpha = 0.42f),
+            style = dimStyle,
+        )
+        Text(
+            line.text,
+            fontSize = 23.sp,
+            fontWeight = FontWeight.ExtraBold,
+            lineHeight = 30.sp,
+            color = Color.White,
+            style = litStyle,
+            modifier = Modifier.drawWithContent {
+                clipRect(right = size.width * p.coerceIn(0f, 1f)) {
+                    this@drawWithContent.drawContent()
+                }
+            },
+        )
     }
 }

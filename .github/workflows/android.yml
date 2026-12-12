@@ -73,13 +73,12 @@ jobs:
           NOTES="$(cat <<EOF
           Native Android app (Kotlin + Jetpack Compose + Media3). Download the APK, allow installs from this source, install.
 
-          **What's new in v0.6.0** — track actions + View artist/album + smoother scrolling:
-          - Track actions sheet (long-press any track, or More in the player): start radio, add to playlist, download, copy link, plus Go to — **View artist** (songs + albums), **View album**, and **Details** (full metadata).
-          - View artist and View album pages with Play all and album covers.
-          - Scrolling is much smoother: rows lost their heavy per-row animation work, shadows and artwork crossfades, bundled covers are cached, and press feedback now actually fires.
-          - v0.5.x features kept: wave identity, ocean-blue theme, song-colored background, synced glowing lyrics, translations, recent searches, screen auto-fit.
+          **What's new in v0.7.0** — karaoke glow + AZLyrics provider:
+          - **Karaoke glow:** the active lyric line now fills across the letters exactly as the singer sings them — smoothly interpolated (it glides between position ticks, never steps), word-accurate where word timings exist (SimpMusic/BetterLyrics/LrcLib), sweeping evenly otherwise. Sung part bright with the glow, rest of the line dim ahead. 250 ms follow, band-gated scroll and glow pulse unchanged; reduced-motion keeps the static highlight.
+          - **AZLyrics provider** (Settings → Lyrics, on by default): untimed lyrics as a reliable last-resort fallback behind the timed sources. ⚠️ AZLyrics forbids third-party use of their pages — included for personal reference only; toggle it off per provider if that matters for you.
+          - v0.6.x features kept: track actions sheet, View artist/album, details dialog, smooth scrolling; plus v0.5.x wave identity, ocean-blue theme, song-colored background, synced glowing lyrics, translations, screen auto-fit.
 
-          **Important:** streaming or saving media from YouTube outside the official apps violates YouTube's Terms of Service and may implicate copyright depending on your country and what you play. The YouTube integration is provided for the app owner's personal use — you are responsible for how you use it.
+          **Important:** streaming or saving media from YouTube outside the official apps violates YouTube's Terms of Service and may implicate copyright depending on your country and what you play. The YouTube integration is provided for the app owner's personal use — you are responsible for how you use it. Likewise, AZLyrics' pages prohibit third-party use; the AZLyrics provider is for the app owner's personal reference only.
 
           **Bugs found & fixed (root causes) in v0.4.x:**
           - Lyrics appeared but never lit up in time — the fetcher stripped timestamps before display; raw LRC/TTML is now kept and parsed into timed lines (the current line glows and auto-scrolls)

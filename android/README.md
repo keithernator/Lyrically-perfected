@@ -13,7 +13,9 @@ sideloading), so no signing setup is needed.
 
 **Player** — full-screen player sheet (tap the mini-player), swipeable queue,
 lock-screen/notification controls, **synced lyrics on every song** (tap the
-song art): the current line glows, scales up and scrolls automatically.
+song art): the current line glows, scales up and scrolls automatically — and
+the glow **fills across the line letter by letter, karaoke-style, as the
+singer sings** (word-accurate where word timings exist).
 
 **Library & offline** — any result can be saved for offline playback
 (`filesDir/offline/`), demo catalog bundled as app assets. The **Library** tab
@@ -42,9 +44,9 @@ salted hashes, or via Firebase — see below), timestamped play history,
 
 **Lyrics providers** — Settings → Lyrics → "Enabled providers" (like the
 reference design): BetterLyrics, BetterLyrics Portato, YouLyPlus, Binimum,
-lrc.red, LrcLib, KuGou, Megalobiz, SimpMusic and YouTube captions. All
-enabled providers are queried in parallel; the first good result wins. LRC and
-TTML timings are kept so lyrics highlight line by line. The implementations are
+lrc.red, LrcLib, KuGou, Megalobiz, **AZLyrics**, SimpMusic and YouTube
+captions. All enabled providers are queried in parallel; the first good
+result wins. LRC and TTML timings are kept so lyrics highlight line by line. The implementations are
 clean-room clients for each service's public API. Settings → Lyrics also offers
 a **default language** with the translation shown underneath each original
 line (MyMemory machine translation, cached on-device).
@@ -97,6 +99,7 @@ everything stays on-device exactly as before. No keys are ever committed here.
 | LrcLib | `lrclib.net/api` | synced + plain |
 | KuGou | `lyrics.kugou.com` search/download | base64 LRC |
 | Megalobiz | `megalobiz.com` search + page scrape | LRC |
+| AZLyrics | `azlyrics.com/lyrics/{artist}/{song}.html` | untimed fallback |
 | SimpMusic | `api-lyrics.simpmusic.org/v1/{videoId}` | word timings |
 | YouTube captions | NewPipe Extractor subtitles | manual > auto |
 
