@@ -14,8 +14,9 @@ sideloading), so no signing setup is needed.
 **Player** — full-screen player sheet (tap the mini-player), swipeable queue,
 lock-screen/notification controls, **synced lyrics on every song** (tap the
 song art): the current line glows, scales up and scrolls automatically — and
-the glow **fills across the line letter by letter, karaoke-style, as the
-singer sings** (word-accurate where word timings exist).
+the glow **lights each letter smoothly, karaoke-style, as the singer sings
+it** (word-accurate where word timings exist), with a little star that hops
+word to word at the singing point trailing a broken glowing line.
 
 **Library & offline** — any result can be saved for offline playback
 (`filesDir/offline/`), demo catalog bundled as app assets. The **Library** tab

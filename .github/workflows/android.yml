@@ -73,10 +73,11 @@ jobs:
           NOTES="$(cat <<EOF
           Native Android app (Kotlin + Jetpack Compose + Media3). Download the APK, allow installs from this source, install.
 
-          **What's new in v0.7.0** — karaoke glow + AZLyrics provider:
-          - **Karaoke glow:** the active lyric line now fills across the letters exactly as the singer sings them — smoothly interpolated (it glides between position ticks, never steps), word-accurate where word timings exist (SimpMusic/BetterLyrics/LrcLib), sweeping evenly otherwise. Sung part bright with the glow, rest of the line dim ahead. 250 ms follow, band-gated scroll and glow pulse unchanged; reduced-motion keeps the static highlight.
-          - **AZLyrics provider** (Settings → Lyrics, on by default): untimed lyrics as a reliable last-resort fallback behind the timed sources. ⚠️ AZLyrics forbids third-party use of their pages — included for personal reference only; toggle it off per provider if that matters for you.
-          - v0.6.x features kept: track actions sheet, View artist/album, details dialog, smooth scrolling; plus v0.5.x wave identity, ocean-blue theme, song-colored background, synced glowing lyrics, translations, screen auto-fit.
+          **What's new in v0.8.0** — the karaoke glow got a show:
+          - **Per-letter glow:** every letter now brightens and gains its glow smoothly, exactly as the singer reaches it — sung letters glow, unsung letters stay dim with no glow at all (no more hard cut across the line).
+          - **A little star hops word to word** at the singing point with a springy bounce and a pop of sparks, leaving a **broken (dashed) glowing trail** behind it and a soft halo — it fades in when the line starts and out when it ends.
+          - Word-accurate where word timings exist, smooth even sweep otherwise; 250 ms follow, band-gated scroll and the line pulse unchanged; reduced-motion keeps the static highlight.
+          - v0.7.x features kept: AZLyrics provider, karaoke fill, track actions, View artist/album, wave identity, ocean-blue theme, song-colored background, translations, screen auto-fit.
 
           **Important:** streaming or saving media from YouTube outside the official apps violates YouTube's Terms of Service and may implicate copyright depending on your country and what you play. The YouTube integration is provided for the app owner's personal use — you are responsible for how you use it. Likewise, AZLyrics' pages prohibit third-party use; the AZLyrics provider is for the app owner's personal reference only.
 
