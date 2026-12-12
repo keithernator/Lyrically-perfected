@@ -13,7 +13,7 @@ import java.net.URLEncoder
 
 /** One display line of lyrics. [sub] is an optional translation/romanization. */
 data class LyricLine(
-    val timeMs: Long?,
+    val timeMs: Long,
     val text: String,
     val sub: String? = null,
     /** Per-word start times in ms (when the source provides them) — powers the karaoke fill. */
@@ -25,7 +25,7 @@ data class LyricsResult(
     val source: String,
     val lines: List<LyricLine>,
 ) {
-    val timed: Boolean get() = lines.any { it.timeMs != null }
+    val timed: Boolean get() = lines.any { it.timeMs != Long.MAX_VALUE }
 
     fun plain(): String = lines.joinToString("\n") { line ->
         line.text + (line.sub?.let { "\n$it" } ?: "")
@@ -59,7 +59,7 @@ object LyricsParser {
         return text.lines()
             .map { it.trim() }
             .filter { it.isNotEmpty() }
-            .map { LyricLine(null, it) }
+            .map { LyricLine(Long.MAX_VALUE, it) }
     }
 
     /* ------------------------------------------- JSON line payloads */
@@ -152,7 +152,7 @@ object LyricsParser {
                     r.words?.map { scale(it) },
                 )
             }
-            .sortedBy { it.timeMs ?: Long.MAX_VALUE }
+            .sortedBy { it.timeMs }
         return pairTranslations(scaled)
     }
 
@@ -221,9 +221,9 @@ object LyricsParser {
             return text.lines()
                 .map { lrcTag.replace(it, "").trim() }
                 .filter { it.isNotEmpty() }
-                .map { LyricLine(null, it) }
+                .map { LyricLine(Long.MAX_VALUE, it) }
         }
-        return pairTranslations(collected.sortedBy { it.timeMs ?: 0L })
+        return pairTranslations(collected.sortedBy { it.timeMs })
     }
 
     private fun parseTtml(text: String): List<LyricLine> {
@@ -247,7 +247,7 @@ object LyricsParser {
             collected += LyricLine(timeMs, main, sub)
         }
         if (collected.isEmpty()) return emptyList()
-        return pairTranslations(collected.sortedBy { it.timeMs ?: Long.MAX_VALUE })
+        return pairTranslations(collected.sortedBy { it.timeMs })
     }
 
     private fun parseTtmlTime(v: String): Long? {
@@ -277,7 +277,7 @@ object LyricsParser {
         var i = 0
         while (i < sorted.size) {
             val a = sorted[i]
-            if (i + 1 < sorted.size && a.timeMs != null && sorted[i + 1].timeMs == a.timeMs && a.sub == null) {
+            if (i + 1 < sorted.size && a.timeMs == sorted[i + 1].timeMs && a.sub == null) {
                 out += a.copy(sub = sorted[i + 1].text)
                 i += 2
             } else {
