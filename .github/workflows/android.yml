@@ -73,13 +73,20 @@ jobs:
           NOTES="$(cat <<EOF
           Native Android app (Kotlin + Jetpack Compose + Media3). Download the APK, allow installs from this source, install.
 
-          **What's new in v0.3.0** — YouTube, lyrics everywhere, Firebase:
-          - YouTube now plays inside the app (no API key): search, stream, save offline, thanks to the open-source NewPipe Extractor. Captions double as lyrics.
-          - Multi-source lyrics engine with an "Enabled providers" screen: BetterLyrics, BetterLyrics Portato, YouLyPlus, Binimum, lrc.red, LrcLib, KuGou, Megalobiz, SimpMusic and YouTube captions — query every song across all enabled providers.
-          - Optional Firebase connection (Auth + Firestore): drop in your google-services.json to get cloud accounts and playlist/history sync. Without it, everything stays on-device as before.
-          - v0.2.x features kept: accounts, playlists, history + continue listening, mood chips, blurry photo background, animated intro, Spotify/iTunes/Audius search.
+          **What's new in v0.4.0** — synced glowing lyrics + more polish:
+          - Synced lyrics: the current line glows, scales up and scrolls automatically while distant lines fade; the lyric source is shown. LRC/TTML timestamps are now parsed properly (this fixes the "lyrics don't sync / don't show right" bug) and captions come through time-aligned.
+          - Song-colored background: a gradient built from the current cover's vibrant colors with a soft glow, instead of flat black.
+          - Smoother and faster: cover art decodes at display size and lists load off the UI thread — the lag/stutter while playing is fixed.
+          - Better search: recent searches (tap to re-run, ✕ to remove), a Play-all button, and keyless YouTube search.
+          - Translations: pick a default language in Settings — the translation shows underneath each original lyric line.
+          - Fits your phone: the UI auto-scales to the screen width so nothing looks oversized or oddly small.
+          - v0.3.x features kept: YouTube in-app search/stream/download (NewPipe Extractor), ten parallel lyrics providers, optional Firebase, local MediaStore library.
 
           **Important:** streaming or saving media from YouTube outside the official apps violates YouTube's Terms of Service and may implicate copyright depending on your country and what you play. The YouTube integration is provided for the app owner's personal use — you are responsible for how you use it.
+
+          **Bugs found & fixed (root causes) in v0.4.x:**
+          - Lyrics appeared but never lit up in time — the fetcher stripped timestamps before display; raw LRC/TTML is now kept and parsed into timed lines (the current line glows and auto-scrolls)
+          - Lag/stutter when playing — JSON stores were read on the UI thread during composition and cover art decoded at full resolution; both now load off-thread / at display size
 
           **Bugs found & fixed (root causes) in v0.2.x:**
           - Search results vanished on rotation — search state was saved with \`remember\`, which is cleared on configuration changes; it now lives in a process-scoped holder

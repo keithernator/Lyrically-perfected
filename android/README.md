@@ -12,14 +12,16 @@ sideloading), so no signing setup is needed.
 ## Features
 
 **Player** — full-screen player sheet (tap the mini-player), swipeable queue,
-lock-screen/notification controls, **lyrics on every song** (tap the song art).
+lock-screen/notification controls, **synced lyrics on every song** (tap the
+song art): the current line glows, scales up and scrolls automatically.
 
 **Library & offline** — any result can be saved for offline playback
 (`filesDir/offline/`), demo catalog bundled as app assets. The **Library** tab
 groups *On this phone* (auto-scanned via MediaStore), *Saved offline* and
 *Demo & streaming*, with sort options. Tap the art in the player for lyrics.
 
-**Online search** — four backends:
+**Online search** — four backends, with **recent searches** (tap to re-run,
+✕ to remove) and a **Play all** button:
 - **Audius**: full-length independent catalog (no key needed)
 - **iTunes**: 30-second previews + Apple Music deep links (no key needed)
 - **Spotify**: official Web API search with 30s previews where available and
@@ -36,12 +38,18 @@ salted hashes, or via Firebase — see below), timestamped play history,
 **Lyrics providers** — Settings → Lyrics → "Enabled providers" (like the
 reference design): BetterLyrics, BetterLyrics Portato, YouLyPlus, Binimum,
 lrc.red, LrcLib, KuGou, Megalobiz, SimpMusic and YouTube captions. All
-enabled providers are queried in parallel; the first good result wins. The
-implementations are clean-room clients for each service's public API.
+enabled providers are queried in parallel; the first good result wins. LRC and
+TTML timings are kept so lyrics highlight line by line. The implementations are
+clean-room clients for each service's public API. Settings → Lyrics also offers
+a **default language** with the translation shown underneath each original
+line (MyMemory machine translation, cached on-device).
 
-**Design** — warm dark maroon palette (blush light theme optional), overlapping
-carousel + rows, floating mini-player pill, animated splash intro, `•••`
-dropdown menu (profile, New releases, News from Developers, History, Settings).
+**Design** — warm dark maroon palette (blush light theme optional), **gradient
+background derived from the current song's cover art** (vibrant + dark-muted
+colors via Palette, soft top glow), overlapping carousel + rows, floating
+mini-player pill, animated splash intro, `•••` dropdown menu (profile, New
+releases, News from Developers, History, Settings). The UI auto-scales to the
+phone's width so nothing looks oversized or oddly small.
 
 **Settings** — blurry transparent photo background (on-device blur
 approximation + opacity slider), dark theme, reduce-motion, API keys,
@@ -98,6 +106,8 @@ every provider as best-effort and falls through to the next one.
 | Offline songs showed a blank cover | Downloader saved only audio | Artwork saved too and preferred locally |
 | Web app kept showing an old UI after updates | Service worker served the cached shell first | Network-first navigations |
 | v0.3.0: build failed at `checkDebugDuplicateClasses` | `protobuf-javalite` 4.x (NewPipe) now bundles the well-known types that Firestore's `protolite-well-known-types` also ships | Exclude `protolite-well-known-types` — the javalite 4.x classes are drop-in replacements |
+| v0.4.0: lyrics showed but never highlighted in time | v0.3.0 stripped `[mm:ss]` timestamps when fetching, so there was nothing to sync against | Keep raw LRC/TTML and parse to `LyricLine(timeMs, text, sub)`; timed lines win over plain ones |
+| v0.4.0: lag / stutter when playing | JSON stores were read synchronously during composition on every play, and cover art was decoded at full resolution | Load stores on `Dispatchers.IO` into state; decode Coil/asset images at display size (384 px) with `inSampleSize` |
 
 ## Release signing
 
