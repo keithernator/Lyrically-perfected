@@ -1,5 +1,6 @@
 package com.lyrically.player.ui
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -7,6 +8,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -55,17 +57,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
@@ -79,6 +87,9 @@ import com.lyrically.player.data.TrackSource
 import com.lyrically.player.data.Translate
 import com.lyrically.player.data.formatTime
 import com.lyrically.player.player.PlayerState
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 /* ----------------------------------------------------- mini player */
 
@@ -603,10 +614,12 @@ private fun SyncedLyricsBody(
 }
 
 /**
- * Karaoke-style active line: the sung part is bright with a strong glow and
- * fills across the line as the singer progresses (smoothly interpolated
- * between the 250 ms position ticks). Where per-word timings exist the fill
- * follows the words; otherwise it sweeps evenly across the line's duration.
+ * Karaoke-style active line. Every letter smoothly brightens and gains its
+ * glow exactly as the singer reaches it — unsung letters stay dim with no
+ * glow at all. Where per-word timings exist the fill lands word by word;
+ * otherwise it sweeps evenly across the line's duration. A little star hops
+ * word to word at the singing point, leaving a broken (dashed) glowing trail
+ * behind it.
  */
 @Composable
 private fun KaraokeLine(
@@ -643,40 +656,140 @@ private fun KaraokeLine(
                 (endMs - startMs).coerceAtLeast(800L).toFloat()).coerceIn(0f, 1f)
         }
     }
-    // tween keeps the fill gliding between position ticks
+    // tween keeps the fill gliding between the 250 ms position ticks
     val p by animateFloatAsState(
         targetValue = raw,
         animationSpec = tween(340),
         label = "karaoke",
     )
 
-    val dimStyle = TextStyle(
-        shadow = Shadow(color = glowColor.copy(alpha = 0.35f), blurRadius = 18f),
-    )
-    val litStyle = TextStyle(
-        shadow = Shadow(color = glowColor.copy(alpha = 0.85f), blurRadius = 24f),
-    )
+    val text = line.text
+    val lit = Color.White
+    val dim = Color.White.copy(alpha = 0.42f)
+
+    // Per-letter sung fraction: each letter fades in and gains its glow as it
+    // is sung — nothing behind the singing point glows.
+    val annotated = remember(p, text, glowColor) {
+        buildAnnotatedString {
+            val posC = p * text.length
+            text.forEachIndexed { i, ch ->
+                if (ch == ' ') {
+                    append(' ')
+                } else {
+                    val f = (posC - i).coerceIn(0f, 1f)
+                    withStyle(
+                        SpanStyle(
+                            color = lerp(dim, lit, f),
+                            shadow = if (f > 0.02f) {
+                                Shadow(
+                                    color = glowColor.copy(alpha = 0.85f * f),
+                                    blurRadius = 24f * f,
+                                )
+                            } else {
+                                null
+                            },
+                        )
+                    ) {
+                        append(ch)
+                    }
+                }
+            }
+        }
+    }
+
+    // Star hops word to word along the singing point.
+    val hop = remember { Animatable(0f) }
+    val wordStarts = remember(text) {
+        Regex("\\S+").findAll(text).map { it.range.first }.toList()
+    }
+    val posC = p * text.length
+    var wIdx = -1
+    for ((idx, s0) in wordStarts.withIndex()) {
+        if (s0 <= posC) wIdx = idx else break
+    }
+    LaunchedEffect(wIdx) {
+        if (wIdx >= 0) {
+            hop.snapTo(1f)
+            hop.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 620f))
+        }
+    }
+
     Box {
         Text(
-            line.text,
+            annotated,
             fontSize = 23.sp,
             fontWeight = FontWeight.ExtraBold,
             lineHeight = 30.sp,
-            color = Color.White.copy(alpha = 0.42f),
-            style = dimStyle,
         )
-        Text(
-            line.text,
-            fontSize = 23.sp,
-            fontWeight = FontWeight.ExtraBold,
-            lineHeight = 30.sp,
-            color = Color.White,
-            style = litStyle,
-            modifier = Modifier.drawWithContent {
-                clipRect(right = size.width * p.coerceIn(0f, 1f)) {
-                    this@drawWithContent.drawContent()
+        Canvas(Modifier.matchParentSize()) {
+            val starAlpha =
+                (minOf(p * 10f, 1f) * minOf((1f - p) * 10f, 1f)).coerceIn(0f, 1f)
+            if (starAlpha > 0.01f) {
+                val h = hop.value
+                val cx = size.width * p
+                val cy = size.height * 0.44f - 14f * h
+
+                // Broken (dashed) glowing trail behind the star.
+                val trailStart = maxOf(0f, cx - 130f)
+                if (cx - trailStart > 8f) {
+                    drawLine(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(
+                                glowColor.copy(alpha = 0f),
+                                glowColor.copy(alpha = 0.8f * starAlpha),
+                            ),
+                            startX = trailStart,
+                            endX = cx,
+                        ),
+                        start = Offset(trailStart, cy + 1f),
+                        end = Offset(cx, cy + 1f),
+                        strokeWidth = 3.2f,
+                        cap = StrokeCap.Round,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(9f, 11f)),
+                    )
                 }
-            },
-        )
+
+                // Soft halo + the star itself (pops bigger while it hops).
+                val halo = 5.2f * (1f + 0.5f * h)
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            glowColor.copy(alpha = 0.5f * starAlpha),
+                            glowColor.copy(alpha = 0f),
+                        ),
+                        center = Offset(cx, cy),
+                        radius = halo * 2.6f,
+                    ),
+                    radius = halo * 2.6f,
+                    center = Offset(cx, cy),
+                )
+                val r = 9.5f * (1f + 0.45f * h)
+                val path = Path()
+                for (i in 0 until 10) {
+                    val ang = -PI / 2 + i * PI / 5
+                    val rad = if (i % 2 == 0) r else r * 0.44f
+                    val px = cx + (rad * cos(ang)).toFloat()
+                    val py = cy + (rad * sin(ang)).toFloat()
+                    if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                }
+                path.close()
+                drawPath(path, color = Color(0xFFEAFDFF).copy(alpha = starAlpha))
+
+                // Little sparks fly off while the star jumps.
+                if (h > 0.03f) {
+                    for (k in 0 until 3) {
+                        val a = -0.8f - k * 1.9f
+                        drawCircle(
+                            color = glowColor.copy(alpha = 0.8f * h * starAlpha),
+                            radius = 1.8f + k,
+                            center = Offset(
+                                cx + (cos(a) * r * 2.1f),
+                                cy + (sin(a) * r * 2.1f),
+                            ),
+                        )
+                    }
+                }
+            }
+        }
     }
 }
