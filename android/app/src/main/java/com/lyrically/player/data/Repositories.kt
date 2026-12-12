@@ -527,6 +527,6 @@ object SearchRepository {
 object LyricsRepository {
     suspend fun forTrack(context: android.content.Context, track: Track): LyricsResult = withContext(Dispatchers.IO) {
         LyricsProviders.forTrack(context, track)
-            ?: LyricsResult("—", listOf(LyricLine(null, "Lyrics not found for this song.")))
+            ?: LyricsResult("—", listOf(LyricLine(Long.MAX_VALUE, "Lyrics not found for this song.")))
     }
 }

@@ -146,7 +146,7 @@ object LyricsParser {
             .map { r ->
                 val scale = { v: Long -> if (ms) v else v * 1000 }
                 LyricLine(
-                    r.time?.let { scale(it) },
+                    r.time?.let { scale(it) } ?: Long.MAX_VALUE,
                     r.text,
                     r.sub,
                     r.words?.map { scale(it) },
@@ -244,7 +244,7 @@ object LyricsParser {
             if (parts.isEmpty()) continue
             val main = parts.first()
             val sub = parts.drop(1).joinToString("\n").ifBlank { null }
-            collected += LyricLine(timeMs, main, sub)
+            collected += LyricLine(timeMs ?: Long.MAX_VALUE, main, sub)
         }
         if (collected.isEmpty()) return emptyList()
         return pairTranslations(collected.sortedBy { it.timeMs })
