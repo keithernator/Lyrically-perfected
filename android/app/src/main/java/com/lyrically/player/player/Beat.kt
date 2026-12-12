@@ -60,7 +60,7 @@ class BeatTapProcessor : BaseAudioProcessor() {
     private fun analyze(b: ByteBuffer) {
         val ch = inputAudioFormat.channelCount.coerceAtLeast(1)
         when (inputAudioFormat.encoding) {
-            C.PCM_16BIT -> {
+            C.ENCODING_PCM_16BIT -> {
                 while (b.remaining() >= 2 * ch) {
                     val s = b.short / 32768f
                     for (c in 1 until ch) b.short
@@ -69,7 +69,7 @@ class BeatTapProcessor : BaseAudioProcessor() {
                     totalFrames++
                 }
             }
-            C.PCM_FLOAT -> {
+            C.ENCODING_PCM_FLOAT -> {
                 while (b.remaining() >= 4 * ch) {
                     val s = b.float
                     for (c in 1 until ch) b.float
