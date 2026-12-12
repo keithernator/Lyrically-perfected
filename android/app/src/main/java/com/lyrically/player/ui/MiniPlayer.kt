@@ -312,7 +312,9 @@ fun PlayerSheet(
             /* -------- lyrics + quick actions -------- */
             if (track != null) {
                 Spacer(Modifier.height(18.dp))
-                SyncedLyrics(track, state.position)
+                // while scrubbing, the lyrics follow the slider live
+                val lyricPos = (scrub?.let { it * state.duration } ?: state.position.toFloat()).toLong()
+                SyncedLyrics(track, lyricPos)
                 Spacer(Modifier.height(12.dp))
 
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -376,6 +378,7 @@ private fun SyncedLyrics(track: Track, positionMs: Long) {
     LaunchedEffect(result, lang, wantTranslation) {
         val res = result ?: return@LaunchedEffect
         if (!wantTranslation || lang.isBlank()) return@LaunchedEffect
+        if (res.source == "—") return@LaunchedEffect // no lyrics → nothing to translate
         val lines = res.lines
         for ((i, line) in lines.withIndex()) {
             if (i > 60) break
@@ -398,8 +401,14 @@ private fun SyncedLyrics(track: Track, positionMs: Long) {
     } else -1
 
     val listState = rememberLazyListState()
-    LaunchedEffect(activeIdx) {
-        if (timed && activeIdx >= 0) {
+    LaunchedEffect(activeIdx, lines.size) {
+        if (!timed || activeIdx < 0) return@LaunchedEffect
+        // Follow smoothly: only scroll when the active line drifts out of the
+        // comfortable top band of the viewport; dense lines don't re-jump.
+        val visible = listState.layoutInfo.visibleItemsInfo
+        val first = visible.firstOrNull()?.index ?: 0
+        val last = visible.lastOrNull()?.index ?: 0
+        if (activeIdx <= first + 1 || activeIdx >= last - 1) {
             listState.animateScrollToItem((activeIdx - 1).coerceAtLeast(0))
         }
     }

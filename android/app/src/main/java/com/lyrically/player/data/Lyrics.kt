@@ -38,9 +38,15 @@ object LyricsParser {
     private val beginAttr = Regex("begin=\"([^\";]+)\"")
     private val ttmlTime = Regex("^(?:(\\d+):(\\d{2}):(\\d{2})[.,](\\d{1,3})|(\\d+):(\\d{2})[.,](\\d{1,3})|(\\d+(?:\\.\\d+)?)(s|ms))$")
 
-    fun parse(raw: String): List<LyricLine> {
+    fun parse(raw: String): List<LyricLine> = parseInner(raw, 0)
+
+    private fun parseInner(raw: String, depth: Int): List<LyricLine> {
         val text = raw.trim()
         if (text.isEmpty()) return emptyList()
+        if (depth < 3 && (text.startsWith("[") || text.startsWith("{"))) {
+            val json = parseJson(text, depth)
+            if (json.isNotEmpty()) return json
+        }
         if (lrcTag.containsMatchIn(text)) return parseLrc(text)
         if (text.contains("<p", ignoreCase = true) || text.contains("<tt", ignoreCase = true) ||
             text.contains("begin=", ignoreCase = true)
@@ -52,6 +58,128 @@ object LyricsParser {
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .map { LyricLine(null, it) }
+    }
+
+    /* ------------------------------------------- JSON line payloads */
+
+    private val timeKeys = listOf("time", "startTime", "start", "startMs", "begin", "t", "start_time")
+    private val textKeys = listOf("text", "string", "word", "lyric", "line", "content", "sentence")
+    private val subKeys = listOf("translation", "roman", "romanization", "transliteration", "sub")
+    private val jsonContainers = listOf("lines", "lyrics", "data", "result", "syncedLines", "subs", "sentences", "verses")
+
+    /**
+     * Line-based JSON lyric payloads, e.g. YouLyPlus `{"data":[{"time":7506,
+     * "duration":6907,"text":"…"}]}` or SimpMusic word arrays
+     * `{"words":[{"string":"I ","startTime":2210}]}`. v0.4.0 rendered these
+     * raw; now they become proper timed lines.
+     */
+    private fun parseJson(raw: String, depth: Int): List<LyricLine> {
+        val root: Any = try {
+            if (raw.trimStart().startsWith("[")) JSONArray(raw) else JSONObject(raw)
+        } catch (e: Exception) {
+            return emptyList()
+        }
+
+        // A wrapper object whose lyrics are one big string (LRC/TTML/plain)?
+        if (root is JSONObject && depth < 2) {
+            for (k in listOf("syncedLyrics", "plainLyrics", "lyrics", "lrc", "ttml", "text", "content")) {
+                val v = root.optString(k, "")
+                if (v.isNotBlank() && (v.contains('\n') || lrcTag.containsMatchIn(v) || v.contains("<p", true))) {
+                    return parseInner(v, depth + 1)
+                }
+            }
+        }
+
+        val entries = ArrayList<Any>()
+        collectJsonEntries(root, entries, depth)
+        if (entries.isEmpty()) return emptyList()
+
+        // first pass: gather raw (time, text, sub) — time unit decided per payload
+        class R(val time: Long?, val text: String, val sub: String?)
+        val rows = ArrayList<R>()
+        for (e in entries) {
+            when (e) {
+                is String -> if (e.isNotBlank()) rows += R(null, e.trim(), null)
+                is JSONObject -> {
+                    val words = e.optJSONArray("words")
+                    if (words != null && words.length() > 0) {
+                        val sb = StringBuilder()
+                        var startMs: Long? = null
+                        for (i in 0 until words.length()) {
+                            val w = words.optJSONObject(i) ?: continue
+                            val s = w.optString("string", "").ifBlank { w.optString("text", "") }
+                            if (startMs == null) startMs = jsonTime(w)
+                            if (s.isNotBlank()) {
+                                if (sb.isNotEmpty() && !sb.endsWith(' ') && !s.startsWith(' ')) sb.append(' ')
+                                sb.append(s)
+                            }
+                        }
+                        val s = sb.toString().trim()
+                        if (s.isNotEmpty()) rows += R(startMs, s, null)
+                    } else {
+                        var s = ""
+                        for (k in textKeys) {
+                            val v = e.optString(k, "")
+                            if (v.isNotBlank()) {
+                                s = v.trim()
+                                break
+                            }
+                        }
+                        if (s.isBlank()) continue
+                        val sub = subKeys.firstNotNullOfOrNull { k -> e.optString(k, "").trim().ifBlank { null } }
+                        rows += R(jsonTime(e), s, sub)
+                    }
+                }
+            }
+        }
+        if (rows.isEmpty()) return emptyList()
+
+        // time unit: big integers are ms (YouLyPlus/SimpMusic); small values are seconds
+        val ms = rows.any { (it.time ?: 0L) >= 1200 }
+        val scaled = rows
+            .map { r -> LyricLine(r.time?.let { if (ms) it else it * 1000 }, r.text, r.sub) }
+            .sortedBy { it.timeMs ?: Long.MAX_VALUE }
+        return pairTranslations(scaled)
+    }
+
+    private fun collectJsonEntries(node: Any, out: ArrayList<Any>, depth: Int) {
+        if (depth > 3) return
+        when (node) {
+            is JSONArray -> for (i in 0 until node.length()) {
+                val v = node.opt(i) ?: continue
+                when (v) {
+                    is JSONObject -> {
+                        if (v.has("words") || textKeys.any { v.has(it) }) out += v
+                        else collectJsonEntries(v, out, depth + 1)
+                    }
+                    is JSONArray -> collectJsonEntries(v, out, depth + 1)
+                    is String -> out += v
+                }
+            }
+            is JSONObject -> {
+                if (node.has("words") || textKeys.any { node.has(it) }) {
+                    out += node
+                    return
+                }
+                for (k in jsonContainers) {
+                    val v = node.opt(k) ?: continue
+                    if (v is JSONArray || v is JSONObject) collectJsonEntries(v, out, depth + 1)
+                }
+            }
+        }
+    }
+
+    private fun jsonTime(o: JSONObject): Long? {
+        for (k in timeKeys) {
+            val v = o.opt(k) ?: continue
+            val d = when (v) {
+                is Number -> v.toDouble()
+                is String -> v.toDoubleOrNull()
+                else -> null
+            } ?: continue
+            if (d >= 0) return d.toLong()
+        }
+        return null
     }
 
     private fun parseLrc(text: String): List<LyricLine> {
@@ -158,6 +286,9 @@ object LyricsProviders {
     private fun enc(s: String) = URLEncoder.encode(s.trim(), "UTF-8")
 
     /** Peel JSON wrappers like {"lyrics": "..."} / {"data":{"lyrics": ...}}. */
+    private fun timeKeysAny(o: JSONObject): Boolean =
+        listOf("time", "startTime", "start", "startMs", "begin").any { o.has(it) }
+
     private fun unwrapJsonText(raw: String): String? {
         var current: Any? = try {
             JSONObject(raw)
@@ -172,7 +303,12 @@ object LyricsProviders {
             when (current) {
                 is JSONObject -> {
                     val o = current as JSONObject
+                    val isLineEntry = timeKeysAny(o)
                     for (key in listOf("lyrics", "syncedLyrics", "plainLyrics", "text", "content", "lrc", "ttml")) {
+                        // line entries ("text": "Fools on parade…", "time": 7506) must
+                        // stay together — return null so the raw JSON reaches the
+                        // parser, which turns every entry into a timed line.
+                        if (isLineEntry && (key == "text" || key == "content")) continue
                         val v = o.optString(key, "")
                         if (v.isNotBlank()) return v
                     }

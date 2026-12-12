@@ -73,20 +73,19 @@ jobs:
           NOTES="$(cat <<EOF
           Native Android app (Kotlin + Jetpack Compose + Media3). Download the APK, allow installs from this source, install.
 
-          **What's new in v0.4.0** — synced glowing lyrics + more polish:
-          - Synced lyrics: the current line glows, scales up and scrolls automatically while distant lines fade; the lyric source is shown. LRC/TTML timestamps are now parsed properly (this fixes the "lyrics don't sync / don't show right" bug) and captions come through time-aligned.
-          - Song-colored background: a gradient built from the current cover's vibrant colors with a soft glow, instead of flat black.
-          - Smoother and faster: cover art decodes at display size and lists load off the UI thread — the lag/stutter while playing is fixed.
-          - Better search: recent searches (tap to re-run, ✕ to remove), a Play-all button, and keyless YouTube search.
-          - Translations: pick a default language in Settings — the translation shows underneath each original lyric line.
-          - Fits your phone: the UI auto-scales to the screen width so nothing looks oversized or oddly small.
-          - v0.3.x features kept: YouTube in-app search/stream/download (NewPipe Extractor), ten parallel lyrics providers, optional Firebase, local MediaStore library.
+          **What's new in v0.4.1** — lyrics bug fixes + smoother sync:
+          - Fixed: the translation sub-line no longer shows API error text (the source language is now detected from the script and provider errors are rejected).
+          - Fixed: YouLyPlus line-JSON (\\`[{"time":7506,…}]\\`) is parsed into properly timed lines instead of rendering as raw JSON.
+          - Smoother sync: the lyrics follow playback on a 250 ms tick, scroll gently only when the active line drifts, and follow the seek slider live while scrubbing.
+          - v0.4.0 features kept: glowing auto-scrolling synced lyrics, song-colored gradient background, recent searches + Play all, translations under lyrics, screen auto-fit, and the v0.3.x YouTube/lyrics/Firebase stack.
 
           **Important:** streaming or saving media from YouTube outside the official apps violates YouTube's Terms of Service and may implicate copyright depending on your country and what you play. The YouTube integration is provided for the app owner's personal use — you are responsible for how you use it.
 
           **Bugs found & fixed (root causes) in v0.4.x:**
           - Lyrics appeared but never lit up in time — the fetcher stripped timestamps before display; raw LRC/TTML is now kept and parsed into timed lines (the current line glows and auto-scrolls)
           - Lag/stutter when playing — JSON stores were read on the UI thread during composition and cover art decoded at full resolution; both now load off-thread / at display size
+          - Translation showed "INVALID LANGUAGE PAIR SPECIFIED…" — MyMemory requires both languages and reports errors as HTTP 200 with the text inside responseData.translatedText; the app now detects the source script, checks responseStatus and rejects error strings
+          - Raw lyric JSON rendered in the panel — providers that answer with line-JSON (time/duration/text) are now parsed into timed lines
 
           **Bugs found & fixed (root causes) in v0.2.x:**
           - Search results vanished on rotation — search state was saved with \`remember\`, which is cleared on configuration changes; it now lives in a process-scoped holder

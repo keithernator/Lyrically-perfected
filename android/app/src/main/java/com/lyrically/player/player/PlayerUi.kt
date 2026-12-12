@@ -112,7 +112,8 @@ fun rememberPlayerState(controller: MediaController?): PlayerState {
         while (controller != null) {
             position = controller.currentPosition.coerceAtLeast(0L)
             if (controller.duration > 0) duration = controller.duration
-            delay(if (isPlaying) 400L else 1_500L)
+            // 250 ms keeps the lyrics line-following tight and smooth
+            delay(if (isPlaying) 250L else 1_500L)
         }
     }
 
