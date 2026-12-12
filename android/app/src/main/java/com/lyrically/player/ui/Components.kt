@@ -13,8 +13,11 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -40,6 +43,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -86,24 +90,25 @@ import kotlin.math.sin
 fun Modifier.revealOnEnter(delayMillis: Int = 0): Modifier {
     if (LocalReduceMotion.current) return this
     var shown by remember { mutableStateOf(false) }
-    val alpha by animateFloatAsState(
+    // perf: one tween drives both alpha and offset (was two animations per row)
+    val p by animateFloatAsState(
         targetValue = if (shown) 1f else 0f,
-        animationSpec = tween(520, delayMillis, easing = FastOutSlowInEasing),
-        label = "revealAlpha",
-    )
-    val ty by animateFloatAsState(
-        targetValue = if (shown) 0f else 56f,
-        animationSpec = tween(520, delayMillis, easing = FastOutSlowInEasing),
-        label = "revealY",
+        animationSpec = tween(380, delayMillis, easing = FastOutSlowInEasing),
+        label = "reveal",
     )
     LaunchedEffect(Unit) { shown = true }
     return this.graphicsLayer {
-        this.alpha = alpha
-        translationY = ty
+        this.alpha = p
+        translationY = (1f - p) * 56f
     }
 }
 
 /** Cover artwork: asset:/// paths are decoded directly, everything else via Coil. */
+
+// Perf: decoded bundled covers are cached so scrolling rows back into view
+// never re-decodes bitmaps.
+private val artCache = object : android.util.LruCache<String, ImageBitmap>(16) {}
+
 @Composable
 fun Artwork(
     uri: String?,
@@ -130,8 +135,8 @@ fun Artwork(
 
         uri.startsWith("asset:///") -> {
             val context = LocalContext.current
-            val bitmap by produceState<ImageBitmap?>(null, uri) {
-                value = withContext(Dispatchers.IO) {
+            val bitmap by produceState<ImageBitmap?>(artCache.get(uri), uri) {
+                value = artCache.get(uri) ?: withContext(Dispatchers.IO) {
                     try {
                         val path = uri.removePrefix("asset:///")
                         // decode at display size (perf: never decode full-res art)
@@ -141,7 +146,7 @@ fun Artwork(
                         while (bounds.outWidth / (sample * 2) >= 384) sample *= 2
                         val opts = BitmapFactory.Options().apply { inSampleSize = sample }
                         context.assets.open(path).use { BitmapFactory.decodeStream(it, null, opts) }
-                            ?.asImageBitmap()
+                            ?.asImageBitmap()?.also { artCache.put(uri, it) }
                     } catch (e: Exception) {
                         null
                     }
@@ -166,7 +171,6 @@ fun Artwork(
                 ImageRequest.Builder(context)
                     .data(uri)
                     .size(384) // decode at display size, not full resolution
-                    .crossfade(220)
                     .build()
             }
             AsyncImage(
@@ -225,14 +229,19 @@ private fun drawEq(scope: DrawScope, t: Float, active: Boolean, color: Color) {
 
 /* ----------------------------------------------------- shared rows */
 
-/** Hover/press scale feedback shared by tappable surfaces. */
+/**
+ * Long-press handler for any track row — provided at the app root so every
+ * list opens the track actions sheet (View artist / View album / Details…).
+ */
+val LocalOnTrackActions = staticCompositionLocalOf<(Track) -> Unit> { {} }
+
+/** Press scale feedback shared by tappable surfaces. */
 @Composable
-internal fun Modifier.pressScale(): Modifier {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val hovered by interaction.collectIsHoveredAsState()
+internal fun Modifier.pressScale(interaction: MutableInteractionSource? = null): Modifier {
+    val source = interaction ?: remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.972f else if (hovered) 1.014f else 1f,
+        targetValue = if (pressed) 0.972f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMediumLow,
@@ -243,6 +252,7 @@ internal fun Modifier.pressScale(): Modifier {
 }
 
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 fun TrackRow(
     track: Track,
     active: Boolean,
@@ -251,12 +261,19 @@ fun TrackRow(
     onClick: () -> Unit,
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
+    val onActions = LocalOnTrackActions.current
+    val interaction = remember { MutableInteractionSource() }
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .revealOnEnter(delayMillis)
-            .pressScale()
-            .clickable(onClick = onClick),
+            .pressScale(interaction)
+            .combinedClickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                onClick = onClick,
+                onLongClick = { onActions(track) },
+            ),
         colors = CardDefaults.cardColors(
             containerColor = if (active) {
                 MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
@@ -264,7 +281,7 @@ fun TrackRow(
                 MaterialTheme.colorScheme.surface
             },
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         shape = RoundedCornerShape(18.dp),
     ) {
         Row(

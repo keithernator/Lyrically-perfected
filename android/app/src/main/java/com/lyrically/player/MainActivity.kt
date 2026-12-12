@@ -102,6 +102,8 @@ import com.lyrically.player.player.rememberPlayerState
 import com.lyrically.player.ui.AppIcons
 import com.lyrically.player.ui.Artwork
 import com.lyrically.player.ui.Avatar
+import com.lyrically.player.ui.DetailsDialog
+import com.lyrically.player.ui.LocalOnTrackActions
 import com.lyrically.player.ui.LocalReduceMotion
 import com.lyrically.player.ui.LyricallyTheme
 import com.lyrically.player.ui.MiniPlayer
@@ -109,10 +111,13 @@ import com.lyrically.player.ui.PhotoOverlay
 import com.lyrically.player.ui.PlayerSheet
 import com.lyrically.player.ui.SongBackground
 import com.lyrically.player.ui.SplashLogo
+import com.lyrically.player.ui.TrackActionsSheet
 import com.lyrically.player.ui.TrackRow
 import com.lyrically.player.ui.WaveIntroBackdrop
 import com.lyrically.player.ui.revealOnEnter
 import com.lyrically.player.ui.screens.AccountScreen
+import com.lyrically.player.ui.screens.AlbumScreen
+import com.lyrically.player.ui.screens.ArtistScreen
 import com.lyrically.player.ui.screens.HistoryScreen
 import com.lyrically.player.ui.screens.HomeScreen
 import com.lyrically.player.ui.screens.LibraryScreen
@@ -263,6 +268,14 @@ private fun AppRoot(
     var sheetOpen by rememberSaveable { mutableStateOf(false) }
     var addToPlaylistTrack by remember { mutableStateOf<Track?>(null) }
 
+    /* track actions sheet (long-press / •••) + Go-to navigation */
+    var actionsTrack by remember { mutableStateOf<Track?>(null) }
+    var detailsTrack by remember { mutableStateOf<Track?>(null) }
+    var artistSeed by remember { mutableStateOf<Track?>(null) }
+    var albumName by remember { mutableStateOf("") }
+    var albumTracks by remember { mutableStateOf<List<Track>>(emptyList()) }
+    var albumSeed by remember { mutableStateOf<Track?>(null) }
+
     val downloading = remember { mutableStateOf(setOf<String>()) }
     val downloadedIds = remember(offlineTracks) { offlineTracks.map { it.id }.toSet() }
 
@@ -325,6 +338,7 @@ private fun AppRoot(
 
     /* ============================ UI ============================ */
 
+    CompositionLocalProvider(LocalOnTrackActions provides { actionsTrack = it }) {
     Box(Modifier.fillMaxSize()) {
         /* background: song-colored gradient + optional blurry photo overlay */
         SongBackground(current?.artworkUri)
@@ -547,6 +561,31 @@ private fun AppRoot(
                                 "First Android build: player, offline mode, online search.",
                         )
 
+                        "artist" -> ArtistScreen(
+                            listState = subList,
+                            seed = artistSeed,
+                            libraryTracks = libraryTracks,
+                            currentTrackId = current?.id,
+                            isPlaying = playerState.isPlaying,
+                            onPlayQueue = ::playQueue,
+                            onOpenAlbum = { name, tracks ->
+                                albumName = name
+                                albumTracks = tracks
+                                albumSeed = artistSeed
+                                nav("album")
+                            },
+                        )
+
+                        "album" -> AlbumScreen(
+                            listState = subList,
+                            albumName = albumName,
+                            seed = albumSeed,
+                            initialTracks = albumTracks,
+                            currentTrackId = current?.id,
+                            isPlaying = playerState.isPlaying,
+                            onPlayQueue = ::playQueue,
+                        )
+
                         "seeall" -> SeeAllScreen(
                             listState = subList,
                             title = seeAllTitle,
@@ -604,6 +643,7 @@ private fun AppRoot(
             }
         }
     }
+    }
 
     /* ---------- full player sheet ---------- */
     if (sheetOpen && queue.isNotEmpty() && controller != null) {
@@ -628,7 +668,67 @@ private fun AppRoot(
                 }
             },
             onDismiss = { sheetOpen = false },
+            onActions = { actionsTrack = it },
         )
+    }
+
+    /* ---------- track actions sheet (long-press / •••) ---------- */
+    actionsTrack?.let { t ->
+        TrackActionsSheet(
+            track = t,
+            downloaded = t.id in downloadedIds,
+            downloading = t.id in downloading.value,
+            onDismiss = { actionsTrack = null },
+            onPlaySimilar = { tr ->
+                actionsTrack = null
+                scope.launch {
+                    val rec = withContext(Dispatchers.IO) {
+                        SearchRepository.recommend(
+                            History.list(context),
+                            trending + libraryTracks + recommendations,
+                        )
+                    }
+                    val list = (listOf(tr) + rec.filter { it.id != tr.id }).distinctBy { it.id }
+                    playQueue(list, 0)
+                }
+            },
+            onAddToPlaylist = {
+                addToPlaylistTrack = it
+                actionsTrack = null
+            },
+            onDownload = { download(it) },
+            onCopyLink = { tr ->
+                actionsTrack = null
+                val link = tr.webUri ?: tr.mediaUri
+                if (link.isNotBlank()) {
+                    val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                        as? android.content.ClipboardManager
+                    cm?.setPrimaryClip(
+                        android.content.ClipData.newPlainText("Lyrically link", link)
+                    )
+                }
+            },
+            onViewArtist = {
+                artistSeed = it
+                actionsTrack = null
+                nav("artist")
+            },
+            onViewAlbum = {
+                albumName = it.album
+                albumTracks = emptyList()
+                albumSeed = it
+                actionsTrack = null
+                nav("album")
+            },
+            onDetails = {
+                detailsTrack = it
+                actionsTrack = null
+            },
+        )
+    }
+
+    detailsTrack?.let { t ->
+        DetailsDialog(track = t, onDismiss = { detailsTrack = null })
     }
 
     /* ---------- add-to-playlist dialog ---------- */
@@ -764,6 +864,8 @@ private fun AppTopBar(
         "account" -> "Account"
         "news" -> "News From Developers"
         "releases" -> "New Releases"
+        "artist" -> "Artist"
+        "album" -> "Album"
         else -> "Browse"
     }
 

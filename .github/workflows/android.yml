@@ -73,11 +73,11 @@ jobs:
           NOTES="$(cat <<EOF
           Native Android app (Kotlin + Jetpack Compose + Media3). Download the APK, allow installs from this source, install.
 
-          **What's new in v0.5.0** — new wave identity + performance pass:
-          - New look: deep ocean-blue theme (dark navy, cyan, blue, white), a wave logo, and a splash intro where a cyan wave rushes in. Light theme on white.
-          - Kept: the background still takes its gradient from the current song's cover art.
-          - Performance: lyrics no longer stutter (the playback tick only recomputes the active line), idle animations (equalizer, vinyl spin) run only while playing, and the photo background decodes at display size.
-          - v0.4.x features kept: glowing auto-scrolling synced lyrics, translations under lyrics, recent searches + Play all, screen auto-fit, YouTube/lyrics/Firebase stack.
+          **What's new in v0.6.0** — track actions + View artist/album + smoother scrolling:
+          - Track actions sheet (long-press any track, or More in the player): start radio, add to playlist, download, copy link, plus Go to — **View artist** (songs + albums), **View album**, and **Details** (full metadata).
+          - View artist and View album pages with Play all and album covers.
+          - Scrolling is much smoother: rows lost their heavy per-row animation work, shadows and artwork crossfades, bundled covers are cached, and press feedback now actually fires.
+          - v0.5.x features kept: wave identity, ocean-blue theme, song-colored background, synced glowing lyrics, translations, recent searches, screen auto-fit.
 
           **Important:** streaming or saving media from YouTube outside the official apps violates YouTube's Terms of Service and may implicate copyright depending on your country and what you play. The YouTube integration is provided for the app owner's personal use — you are responsible for how you use it.
 
@@ -87,6 +87,7 @@ jobs:
           - Translation showed "INVALID LANGUAGE PAIR SPECIFIED…" — MyMemory requires both languages and reports errors as HTTP 200 with the text inside responseData.translatedText; the app now detects the source script, checks responseStatus and rejects error strings
           - Raw lyric JSON rendered in the panel — providers that answer with line-JSON (time/duration/text) are now parsed into timed lines
           - Stutter with lyrics open and idle battery drain — the 250 ms position tick recomposed the whole lyrics list and paused UI kept animation clocks running; recomposition is now scoped to the active-line index and clocks run only while playing
+          - Laggy scrolling — every row ran two animations plus a hover subscription, cast a shadow, crossfaded its artwork and re-decoded bundled covers on scroll-in; rows now run one tween with cached art, no shadow, no crossfade
 
           **Bugs found & fixed (root causes) in v0.2.x:**
           - Search results vanished on rotation — search state was saved with \`remember\`, which is cleared on configuration changes; it now lives in a process-scoped holder

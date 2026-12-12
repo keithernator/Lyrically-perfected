@@ -20,6 +20,11 @@ song art): the current line glows, scales up and scrolls automatically.
 groups *On this phone* (auto-scanned via MediaStore), *Saved offline* and
 *Demo & streaming*, with sort options. Tap the art in the player for lyrics.
 
+**Track actions** — long-press any track (or *More* in the player) for the
+action sheet: start radio, add to playlist, download, copy link, and **Go to**
+— **View artist** (songs + albums), **View album**, and **Details** (full
+metadata).
+
 **Online search** — four backends, with **recent searches** (tap to re-run,
 ✕ to remove) and a **Play all** button:
 - **Audius**: full-length independent catalog (no key needed)
@@ -112,6 +117,7 @@ every provider as best-effort and falls through to the next one.
 | v0.4.1: translation sub-line showed "INVALID LANGUAGE PAIR SPECIFIED…" | MyMemory needs **both** languages in `langpair` (no auto-detect) and returns errors as HTTP 200 with the message inside `responseData.translatedText`; the code sent an empty source and trusted any body | Detect source from the writing system (Hangul→ko, kana→ja, Han→zh, Cyrillic→ru, …), map `fil`→`tl`, skip same-language lines, require body `responseStatus == 200`, reject error/quota strings, and validate cached values |
 | v0.4.1: lyrics panel showed raw JSON (`[{"time":7506,…}]`) | YouLyPlus answers with line-JSON (`time`/`duration`/`text`) which the parser treated as plain text, and `unwrapJsonText` could collapse an array to its first line | Parse line-JSON payloads (top-level arrays and `data`/`lines`/`lyrics` wrappers, SimpMusic `words` arrays, sub/romanization fields) into timed `LyricLine`s; keep line entries intact for the parser |
 | v0.5.0: stutter with lyrics open / idle battery drain | the 250 ms position tick recomposed the whole lyrics list, equalizer bars and the vinyl rotation ran animation clocks even while paused, and the photo background decoded at full resolution | scope the tick to the active-line index only (the list recomposes at line changes), run animation clocks only while playing, decode the photo at display size |
+| v0.6.0: scrolling lists felt laggy | every row animated with two state animations, kept a hover-state subscription alive, cast a card shadow (overdraw), crossfaded its artwork and re-decoded bundled covers on every scroll-in | one tween per row reveal, drop hover/shadow/crossfade, cache decoded art in an LRU, wire the press-scale interaction properly (it never fired before) |
 
 ## Release signing
 

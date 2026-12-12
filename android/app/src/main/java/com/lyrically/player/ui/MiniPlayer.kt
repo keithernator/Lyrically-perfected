@@ -178,6 +178,7 @@ fun PlayerSheet(
     onDownload: (Track) -> Unit,
     onAddToPlaylist: (Track) -> Unit,
     onOpenExternal: (Track) -> Unit,
+    onActions: (Track) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -327,6 +328,11 @@ fun PlayerSheet(
                         Icon(AppIcons.Plus, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Playlist")
+                    }
+                    OutlinedButton(onClick = { onActions(track) }) {
+                        Icon(AppIcons.Lines, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("More")
                     }
                     if ((track.source == TrackSource.ONLINE || track.source == TrackSource.YOUTUBE) && track.webUri != null) {
                         OutlinedButton(onClick = { onOpenExternal(track) }) {

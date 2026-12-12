@@ -20,6 +20,7 @@ object Library {
             "b1", "Midnight Transit", "Low Orbit",
             "asset:///covers/cover-1.jpg", "asset:///audio/midnight-transit.mp3",
             96, TrackSource.BUNDLED,
+            album = "City Lines",
             lyrics = "City lights in a window frame,\nthe last train hums your name.\n" +
                 "Rails are singing lullabies\nunder violet skies.\n\n" +
                 "Midnight transit, carry me home —\nthrough the dark, I'm not alone."
@@ -28,6 +29,7 @@ object Library {
             "b2", "Paper Planets", "Mira Vale",
             "asset:///covers/cover-2.jpg", "asset:///audio/paper-planets.mp3",
             115, TrackSource.BUNDLED,
+            album = "Paper Moons",
             lyrics = "We folded worlds out of paper thin,\ndrew little moons with a safety pin.\n" +
                 "Orbits quiet, orbits slow —\nwherever the paper planets go."
         ),
@@ -35,6 +37,7 @@ object Library {
             "b3", "Cassette Sunrise", "The Sundials",
             "asset:///covers/cover-3.jpg", "asset:///audio/cassette-sunrise.mp3",
             86, TrackSource.BUNDLED,
+            album = "Gold Side",
             lyrics = "Rewind the morning, press play on the light,\na cassette sunrise burning bright.\n" +
                 "Side A is summer, side B is gold —\na story on magnetic tape, retold."
         ),
@@ -42,6 +45,7 @@ object Library {
             "b4", "Rain on Glass", "Ivy Monroe",
             "asset:///covers/cover-4.jpg", "asset:///audio/rain-on-glass.mp3",
             109, TrackSource.BUNDLED,
+            album = "Soft Weather",
             lyrics = "Rain on glass, a quiet parade,\nsoft confetti the night has made.\n" +
                 "Every drop a word I never said —\nlet the clouds say them instead."
         ),
@@ -49,6 +53,7 @@ object Library {
             "b5", "Analog Dreams", "Vector Coast",
             "asset:///covers/cover-5.jpg", "asset:///audio/analog-dreams.mp3",
             79, TrackSource.BUNDLED,
+            album = "Neon Grid",
             lyrics = "Neon grid and a plastic sun,\nanalog dreams on the run.\n" +
                 "Tape hiss starlight, radio beams —\nwake me up from analog dreams."
         ),
@@ -85,6 +90,7 @@ object OfflineStore {
                     durationSec = o.optInt("duration", 0),
                     source = TrackSource.OFFLINE,
                     webUri = o.optString("web").ifBlank { null },
+                    album = o.optString("album", ""),
                 )
             }
         } catch (e: Exception) {
@@ -109,6 +115,7 @@ object OfflineStore {
                 put("file", fileName)
                 put("artFile", artFileName ?: "")
                 put("web", track.webUri ?: JSONObject.NULL)
+                put("album", track.album)
             })
             writeIndex(context, kept)
         } catch (e: Exception) {
@@ -206,6 +213,7 @@ object LocalMedia {
             val artistCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
             val durCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
             val albumCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
+            val albumNameCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
             while (c.moveToNext()) {
                 val id = c.getLong(idCol)
                 val title = c.getString(titleCol)?.ifBlank { null } ?: "Unknown title"
@@ -223,6 +231,7 @@ object LocalMedia {
                         mediaUri = ContentUris.withAppendedId(uri, id).toString(),
                         durationSec = (durMs / 1000L).toInt(),
                         source = TrackSource.LOCAL,
+                        album = c.getString(albumNameCol)?.ifBlank { null } ?: "",
                     )
                 )
             }
@@ -315,6 +324,7 @@ object SearchRepository {
             durationSec = t.optInt("duration", 0),
             source = TrackSource.ONLINE,
             downloadUri = stream,
+            album = t.optString("album", ""),
         )
     }
 
@@ -340,6 +350,7 @@ object SearchRepository {
                     durationSec = (r.optLong("trackTimeMillis") / 1000L).toInt(),
                     source = TrackSource.ONLINE,
                     downloadUri = preview,
+                    album = r.optString("collectionName", ""),
                 )
             )
         }
@@ -414,6 +425,7 @@ object SearchRepository {
                     source = TrackSource.ONLINE,
                     downloadUri = preview,
                     webUri = web,
+                    album = t.optJSONObject("album")?.optString("name", "") ?: "",
                 )
             )
         }

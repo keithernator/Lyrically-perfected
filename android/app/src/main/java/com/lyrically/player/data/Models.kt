@@ -23,6 +23,8 @@ data class Track(
     val downloadUri: String? = null,
     /** External page for tracks that play elsewhere (YouTube, Spotify). */
     val webUri: String? = null,
+    /** Album name where the source provides one ("" when unknown). */
+    val album: String = "",
     /** Embedded lyrics for bundled tracks. */
     val lyrics: String? = null,
 ) {
