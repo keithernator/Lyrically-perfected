@@ -73,10 +73,11 @@ jobs:
           NOTES="$(cat <<EOF
           Native Android app (Kotlin + Jetpack Compose + Media3). Download the APK, allow installs from this source, install.
 
-          **What's new in v0.10.0** — ElevenLabs transcription with your own key:
-          - **Transcribe songs into word-timed lyrics:** paste your own ElevenLabs API key in Settings → Transcription. When no lyrics provider has a song, Lyrically transcribes the audio with ElevenLabs speech-to-text (Scribe) and builds karaoke-ready lyrics with per-word timings — the glow sings along word for word.
-          - Works for any track with reachable audio (YouTube streams, saved offline songs, bundled tracks). ⚠️ Uses **your** ElevenLabs credits per audio minute; audio goes only to api.elevenlabs.io. Transcribing streaming audio carries the same personal-use caveats as the YouTube integration.
-          - v0.9.x features kept: YouTube Music search, beat-pulsing karaoke star, per-letter glow, AZLyrics provider, track actions, View artist/album, wave identity, ocean-blue theme, song-colored background, translations.
+          **What's new in v0.11.0** — playback waits for lyrics, cleaner queue, lyrics bug fixed:
+          - **Songs start only once their lyrics are loaded** — the karaoke glow is ready the moment the music begins. Applies to song changes and auto-advance. If lyrics are slow, playback starts anyway after ~12 s so it never gets stuck.
+          - **Songs that won't play disappear from the queue:** unplayable entries never enter the queue, and if one breaks mid-play (dead link, removed video) it is dropped automatically and the next song continues.
+          - **Fixed: "Lyrics not found" appearing sometimes for songs that do have lyrics** — the provider race now retries once before giving up, results are cached for the session (and "not found" self-heals after 2 minutes), and concurrent requests share one fetch (no double transcription either).
+          - v0.10.x features kept: ElevenLabs transcription (your key), YouTube Music search, beat-pulsing karaoke star, per-letter glow, AZLyrics provider, track actions, wave identity, ocean-blue theme, song-colored background, translations.
 
           **Important:** streaming or saving media from YouTube outside the official apps violates YouTube's Terms of Service and may implicate copyright depending on your country and what you play. The YouTube integration is provided for the app owner's personal use — you are responsible for how you use it. Likewise, AZLyrics' pages prohibit third-party use; the AZLyrics provider is for the app owner's personal reference only.
 

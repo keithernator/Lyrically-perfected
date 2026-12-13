@@ -4,7 +4,11 @@ import android.content.ContentUris
 import android.content.Context
 import android.net.Uri
 import android.provider.MediaStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -523,20 +527,64 @@ object SearchRepository {
     }
 }
 
-/** Lyrics: bundled text first, then the enabled multi-provider engine. */
+/**
+ * Lyrics: bundled text first, then the enabled multi-provider engine, then
+ * ElevenLabs transcription. Results are cached (session for found lyrics,
+ * two minutes for "not found" so transient failures self-heal), and
+ * concurrent requests for the same song share a single fetch — which also
+ * prevents double transcription.
+ */
 object LyricsRepository {
-    suspend fun forTrack(context: android.content.Context, track: Track): LyricsResult = withContext(Dispatchers.IO) {
-        LyricsProviders.forTrack(context, track)
-            ?: run {
-                // Last resort: transcribe the audio with the user's own
-                // ElevenLabs key (Settings → Transcription), producing
-                // word-timed lyrics the karaoke glow can follow.
-                val lines = ElevenLabs.transcribe(context, track)
-                if (!lines.isNullOrEmpty()) {
-                    LyricsResult("ElevenLabs", lines)
-                } else {
-                    LyricsResult("—", listOf(LyricLine(Long.MAX_VALUE, "Lyrics not found for this song.")))
-                }
+    private class Entry(val result: LyricsResult, val at: Long)
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val cache = HashMap<String, Entry>()
+    private val inflight = HashMap<String, Deferred<LyricsResult>>()
+
+    suspend fun forTrack(context: android.content.Context, track: Track): LyricsResult {
+        val now = System.currentTimeMillis()
+        synchronized(cache) {
+            cache[track.id]?.let { e ->
+                if (e.result.source != "—" || now - e.at < 120_000) return e.result
             }
+        }
+        val deferred = synchronized(cache) {
+            inflight[track.id] ?: scope.async {
+                val result = try {
+                    fetch(context, track)
+                } finally {
+                    synchronized(cache) { inflight.remove(track.id) }
+                }
+                synchronized(cache) {
+                    if (cache.size > 32) cache.clear()
+                    cache[track.id] = Entry(result, System.currentTimeMillis())
+                }
+                result
+            }.also { inflight[track.id] = it }
+        }
+        return deferred.await()
     }
+
+    private suspend fun fetch(context: android.content.Context, track: Track): LyricsResult =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                LyricsProviders.forTrack(context, track)
+                    ?: run {
+                        // Last resort: transcribe with the user's own
+                        // ElevenLabs key — word-timed lyrics the karaoke
+                        // glow can follow.
+                        val lines = ElevenLabs.transcribe(context, track)
+                        if (!lines.isNullOrEmpty()) {
+                            LyricsResult("ElevenLabs", lines)
+                        } else {
+                            LyricsResult(
+                                "—",
+                                listOf(LyricLine(Long.MAX_VALUE, "Lyrics not found for this song.")),
+                            )
+                        }
+                    }
+            }.getOrElse {
+                LyricsResult("—", listOf(LyricLine(Long.MAX_VALUE, "Lyrics not found for this song.")))
+            }
+        }
 }

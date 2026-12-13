@@ -3,6 +3,7 @@ package com.lyrically.player.data
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
@@ -628,27 +629,39 @@ object LyricsProviders {
             return@withContext LyricsResult("Bundled", LyricsParser.parse(it))
         }
         val enabled = enabledNames(context)
-        val results = coroutineScope {
-            ALL.filter { it.name in enabled }.map { p ->
-                async {
-                    p.name to withTimeoutOrNull(10_000) {
-                        runCatching { p.query(track) }.getOrNull()
+        val providers = ALL.filter { it.name in enabled }
+
+        suspend fun raceOnce(): LyricsResult? {
+            val results = coroutineScope {
+                providers.map { p ->
+                    async {
+                        p.name to withTimeoutOrNull(10_000) {
+                            runCatching { p.query(track) }.getOrNull()
+                        }
                     }
-                }
-            }.awaitAll()
-        }
-        var best: LyricsResult? = null
-        for ((name, raw) in results) {
-            val text = raw ?: continue
-            val parsed = LyricsParser.parse(text)
-            if (parsed.isEmpty()) continue
-            val candidate = LyricsResult(name, parsed)
-            if (best == null) best = candidate
-            if (candidate.timed) {
-                best = candidate
-                break
+                }.awaitAll()
             }
+            var best: LyricsResult? = null
+            for ((name, raw) in results) {
+                val text = raw ?: continue
+                val parsed = LyricsParser.parse(text)
+                if (parsed.isEmpty()) continue
+                val candidate = LyricsResult(name, parsed)
+                if (best == null) best = candidate
+                if (candidate.timed) {
+                    best = candidate
+                    break
+                }
+            }
+            return best
         }
-        best
+
+        raceOnce() ?: run {
+            // Bug fix: a single flaky wave used to surface as "Lyrics not
+            // found" for songs that do have lyrics. Retry the whole race
+            // once after a short pause before giving up.
+            delay(700)
+            raceOnce()
+        }
     }
 }

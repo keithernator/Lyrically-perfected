@@ -3,6 +3,9 @@ package com.lyrically.player.player
 import android.content.Context
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -33,6 +36,39 @@ class PlaybackService : MediaSessionService() {
             )
             .setHandleAudioBecomingNoisy(true)
             .build()
+        // Gate every song change (auto-advance, skips): the incoming song
+        // stays paused until its lyrics are loaded.
+        player.addListener(object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) return
+                PlaybackGate.onTrackChanged(player, mediaItem?.mediaId)
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                // Songs that won't play (dead link, bad file, removed video)
+                // are dropped from the queue and playback continues with the
+                // next song. Transient network hiccups are left alone.
+                val permanent = when (error.errorCode) {
+                    PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
+                    PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND,
+                    PlaybackException.ERROR_CODE_IO_NO_VALID_DATA,
+                    PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
+                    PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
+                    PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED,
+                    PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED,
+                    PlaybackException.ERROR_CODE_REMOTE_ERROR -> true
+                    else -> false
+                }
+                val idx = player.currentMediaItemIndex
+                if (permanent && idx in 0 until player.mediaItemCount) {
+                    player.removeMediaItems(idx, idx + 1)
+                    if (player.mediaItemCount > 0) {
+                        player.prepare()
+                        player.play()
+                    }
+                }
+            }
+        })
         mediaSession = MediaSession.Builder(this, player).build()
     }
 

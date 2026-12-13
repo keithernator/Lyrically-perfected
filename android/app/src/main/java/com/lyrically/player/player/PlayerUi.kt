@@ -17,8 +17,15 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import com.lyrically.player.LyricallyApp
+import com.lyrically.player.data.LyricsRepository
 import com.lyrically.player.data.Track
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Binds the UI to the [PlaybackService] media session. */
 fun buildController(context: Context, onReady: (MediaController) -> Unit) {
@@ -36,7 +43,15 @@ fun buildController(context: Context, onReady: (MediaController) -> Unit) {
 /** Replaces the controller queue with [tracks] and starts playback at [startIndex]. */
 fun playTracks(controller: MediaController, tracks: List<Track>, startIndex: Int) {
     if (tracks.isEmpty()) return
-    val items = tracks.map { t ->
+    // Songs that can't play (no resolvable audio) never enter the queue.
+    val playable = tracks.filter { it.mediaUri.isNotBlank() }
+    if (playable.isEmpty()) return
+    PlaybackGate.register(playable)
+    val wantedId = tracks.getOrNull(startIndex)?.id
+    val start = playable.indexOfFirst { it.id == wantedId }
+        .coerceAtLeast(0)
+        .coerceAtMost(playable.lastIndex)
+    val items = playable.map { t ->
         MediaItem.Builder()
             .setMediaId(t.id)
             .setUri(t.mediaUri)
@@ -49,9 +64,57 @@ fun playTracks(controller: MediaController, tracks: List<Track>, startIndex: Int
             )
             .build()
     }
-    controller.setMediaItems(items, startIndex.coerceIn(0, items.lastIndex), 0L)
+    controller.setMediaItems(items, start, 0L)
     controller.prepare()
-    controller.play()
+    // The song stays paused until its lyrics are loaded, so playback and the
+    // karaoke glow start together.
+    PlaybackGate.hold(controller, playable[start])
+}
+
+/**
+ * Holds a song paused until its lyrics have loaded, then starts playback —
+ * so the karaoke glow is ready the moment the music begins. Applies to new
+ * selections and to auto-advance between queued songs. A generation guard
+ * makes sure only the most recent request resumes playback, and a 12 s cap
+ * guarantees playback never gets stuck if lyrics are slow or missing.
+ */
+object PlaybackGate {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val known = java.util.Collections.synchronizedMap(LinkedHashMap<String, Track>(32))
+    private var generation = 0
+
+    fun register(tracks: List<Track>) {
+        synchronized(known) { for (t in tracks) known[t.id] = t }
+    }
+
+    /** Pause now; resume once [track]'s lyrics load (or the cap elapses). */
+    fun hold(controller: MediaController, track: Track) {
+        val gen = synchronized(this) { ++generation }
+        controller.playWhenReady = false
+        scope.launch {
+            withTimeoutOrNull(12_000) {
+                runCatching { LyricsRepository.forTrack(LyricallyApp.app, track) }
+            }
+            if (gen == generation &&
+                controller.currentMediaItem?.mediaId == track.id &&
+                !controller.isPlaying
+            ) {
+                controller.play()
+            }
+        }
+    }
+
+    /** Queue transitions (auto-advance / skip): gate the incoming song too. */
+    fun onTrackChanged(controller: MediaController, mediaId: String?) {
+        if (mediaId == null) return
+        val track = synchronized(known) { known[mediaId] }
+        if (track == null) {
+            // Unknown item: never stall playback on it.
+            controller.play()
+        } else {
+            hold(controller, track)
+        }
+    }
 }
 
 data class PlayerState(

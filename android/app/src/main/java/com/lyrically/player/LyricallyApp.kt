@@ -16,6 +16,10 @@ class LyricallyApp : Application() {
         /** Bumped when settings (e.g. background image) change. */
         val settingsVersion = MutableStateFlow(0)
 
+        /** Application context for background work (playback gating, etc.). */
+        lateinit var app: LyricallyApp
+            private set
+
         lateinit var prefs: SharedPreferences
             private set
 
@@ -30,6 +34,7 @@ class LyricallyApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        app = this
         prefs = getSharedPreferences("lyrically", MODE_PRIVATE)
         refreshOffline(this)
     }

@@ -17,7 +17,9 @@ song art): the current line glows, scales up and scrolls automatically — and
 the glow **lights each letter smoothly, karaoke-style, as the singer sings
 it** (word-accurate where word timings exist), with a little star that flies
 across the line trailing a broken glowing line — its halo, ring and sparks
-**pulse on the beat** detected live from the playing audio.
+**pulse on the beat** detected live from the playing audio. Songs **start
+only once their lyrics are loaded** (or after ~12 s, so playback never gets
+stuck), and songs that won't play are automatically removed from the queue.
 
 **Library & offline** — any result can be saved for offline playback
 (`filesDir/offline/`), demo catalog bundled as app assets. The **Library** tab
@@ -123,6 +125,7 @@ every provider as best-effort and falls through to the next one.
 | Bug | Root cause | Fix |
 |---|---|---|
 | Search results vanished after rotating the phone | Search state held in plain `remember`, dropped on configuration changes | Process-scoped `SearchStateHolder` |
+| "Lyrics not found" showed up intermittently for songs that do have lyrics | A single provider race with no retry — one flaky network wave surfaced as a permanent failure | The race now retries once before giving up, results are cached for the session ("not found" self-heals after 2 minutes), and concurrent requests share one fetch |
 | Crash when a search returned the same track twice | `LazyColumn` keys trusted external API ids to be unique | Deduplicate results before rendering |
 | Offline songs showed a blank cover | Downloader saved only audio | Artwork saved too and preferred locally |
 | Web app kept showing an old UI after updates | Service worker served the cached shell first | Network-first navigations |
