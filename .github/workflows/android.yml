@@ -73,10 +73,10 @@ jobs:
           NOTES="$(cat <<EOF
           Native Android app (Kotlin + Jetpack Compose + Media3). Download the APK, allow installs from this source, install.
 
-          **What's new in v0.12.1** — the real playback fix:
-          - **Tapping a song now starts it immediately.** Previously the app resolved the stream of *every* song in the queue before playing anything — one slow lookup (or a media controller that hadn't connected yet) silently blocked all playback. Now only the tapped song is resolved (12 s bound), playback starts right away, and the rest of the queue resolves quietly in the background so auto-advance works.
-          - The lyrics gate (songs start together with their lyrics, instant when already loaded) and the queue cleanup from v0.11.x/v0.12.0 are kept, now on top of a play path that cannot stall.
-          - v0.12.0 features kept: YouTube Music lyrics provider (official-audio match + captions for any track source), News From Developers with every release (v0.1.0 → now), ElevenLabs transcription, beat-pulsing karaoke star, per-letter glow, AZLyrics provider.
+          **What's new in v0.13.0** — playback is simple and reliable again:
+          - **The "wait for lyrics before playing" gate is REMOVED.** It could leave a perfectly ready song sitting paused at 0:00. Tapping a song now plays it immediately, every time — plain and dependable.
+          - **Fixed the player timer:** the total time used to show garbage like "2296:21" because milliseconds were printed as seconds (a 2:17 song is 137,781 ms). Times now display correctly (2:17).
+          - Kept: fast tap-to-play (only the tapped song's stream resolves up front), broken songs dropping out of the queue, the retrying/caching lyrics engine, the YouTube Music lyrics provider, the full developer notes, and the whole karaoke/star/beat experience.
 
           **Important:** streaming or saving media from YouTube outside the official apps violates YouTube's Terms of Service and may implicate copyright depending on your country and what you play. The YouTube integration is provided for the app owner's personal use — you are responsible for how you use it. Likewise, AZLyrics' pages prohibit third-party use; the AZLyrics provider is for the app owner's personal reference only.
 

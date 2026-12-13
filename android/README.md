@@ -17,10 +17,9 @@ song art): the current line glows, scales up and scrolls automatically — and
 the glow **lights each letter smoothly, karaoke-style, as the singer sings
 it** (word-accurate where word timings exist), with a little star that flies
 across the line trailing a broken glowing line — its halo, ring and sparks
-**pulse on the beat** detected live from the playing audio. Songs **start
-together with their lyrics** — instantly when the lyrics are already in
-memory, otherwise once they load (or after ~12 s, so playback never gets
-stuck) — and songs that won't play are automatically removed from the queue.
+**pulse on the beat** detected live from the playing audio. Tapping a song
+**plays it immediately**, and songs that won't play are automatically
+removed from the queue.
 
 **Library & offline** — any result can be saved for offline playback
 (`filesDir/offline/`), demo catalog bundled as app assets. The **Library** tab
@@ -131,6 +130,7 @@ every provider as best-effort and falls through to the next one.
 | "Lyrics not found" showed up intermittently for songs that do have lyrics | A single provider race with no retry — one flaky network wave surfaced as a permanent failure | The race now retries once before giving up, results are cached for the session ("not found" self-heals after 2 minutes), and concurrent requests share one fetch |
 | Songs stopped playing (v0.11.0) even with lyrics loaded | The queue filter dropped every track whose stream wasn't resolved yet, and the lyrics gate could strand playback paused | The filter is gone (broken songs are dropped at play time instead); the gate plays instantly when lyrics are already in memory and always resumes after loading |
 | Tapping a song did nothing at all (still in v0.12.0) | Playback waited for **every** song's stream to resolve before starting (one slow lookup blocked everything), and a not-yet-bound media controller silently dropped the play request | The tapped song resolves alone (12 s bound) and starts immediately; the rest of the queue resolves in the background; the controller gets up to 8 s to bind first |
+| Song stuck paused at 0:00 with garbage time "2296:21" (v0.11–v0.12) | The "wait for lyrics before playing" gate could leave a ready song paused forever, and player times in milliseconds were printed by a seconds formatter (137,781 ms → "2296:21") | The gate is **removed entirely** — tap = play, always; the timer now formats milliseconds correctly |
 | Crash when a search returned the same track twice | `LazyColumn` keys trusted external API ids to be unique | Deduplicate results before rendering |
 | Offline songs showed a blank cover | Downloader saved only audio | Artwork saved too and preferred locally |
 | Web app kept showing an old UI after updates | Service worker served the cached shell first | Network-first navigations |

@@ -3,7 +3,6 @@ package com.lyrically.player.player
 import android.content.Context
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
-import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.audio.AudioProcessor
@@ -36,14 +35,8 @@ class PlaybackService : MediaSessionService() {
             )
             .setHandleAudioBecomingNoisy(true)
             .build()
-        // Gate every song change (auto-advance, skips): the incoming song
-        // stays paused until its lyrics are loaded.
+        // Songs that can't play are dropped from the queue automatically.
         player.addListener(object : Player.Listener {
-            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) return
-                PlaybackGate.onTrackChanged(player, mediaItem?.mediaId)
-            }
-
             override fun onPlayerError(error: PlaybackException) {
                 // Songs that won't play (dead link, bad file, removed video)
                 // are dropped from the queue and playback continues with the

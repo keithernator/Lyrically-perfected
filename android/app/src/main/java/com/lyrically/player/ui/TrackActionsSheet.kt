@@ -267,7 +267,7 @@ fun DetailsDialog(track: Track, onDismiss: () -> Unit) {
                 DetailRow("Title", track.title)
                 DetailRow("Artist", track.artist)
                 if (track.album.isNotBlank()) DetailRow("Album", track.album)
-                DetailRow("Duration", formatTime((track.durationSec * 1000).toLong()))
+                DetailRow("Duration", formatTime(track.durationSec.toLong()))
                 DetailRow("Source", track.source.name.lowercase().replaceFirstChar { it.uppercase() })
                 DetailRow("Id", track.id)
                 track.webUri?.let { DetailRow("Link", it) }
