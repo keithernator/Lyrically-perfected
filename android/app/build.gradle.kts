@@ -12,8 +12,8 @@ android {
         applicationId = "com.lyrically.player"
         minSdk = 24
         targetSdk = 35
-        versionCode = 13
-        versionName = "0.12.0"
+        versionCode = 14
+        versionName = "0.12.1"
     }
 
     // Release signing: uses a real keystore when CI provides one

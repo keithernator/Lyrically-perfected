@@ -97,6 +97,7 @@ import com.lyrically.player.data.SortMode
 import com.lyrically.player.data.Track
 import com.lyrically.player.data.Youtube
 import com.lyrically.player.player.buildController
+import com.lyrically.player.player.mediaItemOf
 import com.lyrically.player.player.playTracks
 import com.lyrically.player.player.rememberPlayerState
 import com.lyrically.player.ui.AppIcons
@@ -126,8 +127,10 @@ import com.lyrically.player.ui.screens.PlaylistsScreen
 import com.lyrically.player.ui.screens.SearchScreen
 import com.lyrically.player.ui.screens.SettingsScreen
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 class MainActivity : ComponentActivity() {
 
@@ -282,13 +285,39 @@ private fun AppRoot(
     fun playQueue(list: List<Track>, index: Int) {
         val t = list.getOrNull(index) ?: return
         scope.launch {
-            // YouTube items resolve to a real audio stream first (NewPipe).
-            val ready = Youtube.resolveAll(list)
-            queue = ready
-            controller?.let { playTracks(it, ready, index) }
-            History.record(context, ready.getOrNull(index) ?: t)
+            // Start the tapped song fast: resolve only its stream (bounded),
+            // never the whole queue up front — one slow lookup used to block
+            // playback of everything.
+            val first = withTimeoutOrNull(12_000) {
+                runCatching { Youtube.resolve(t) }.getOrDefault(t)
+            } ?: t
+            val initial = list.mapIndexed { i, tr -> if (i == index) first else tr }
+            queue = initial
+            // Wait briefly for the media session to bind instead of dropping
+            // the request when the controller isn't ready yet.
+            val c = withTimeoutOrNull(8_000) {
+                while (controller == null) delay(100)
+                controller
+            }
+            if (c != null) playTracks(c, initial, index)
+            History.record(context, initial.getOrNull(index) ?: t)
             dataVersion++
             sheetOpen = true
+            // Fill the remaining songs' streams in the background so
+            // auto-advance works; each resolved song is swapped in place.
+            if (c != null) {
+                for (i in initial.indices) {
+                    if (i == index) continue
+                    val tr = initial[i]
+                    if (tr.mediaUri.isNotBlank()) continue
+                    val r = withTimeoutOrNull(12_000) {
+                        runCatching { Youtube.resolve(tr) }.getOrNull()
+                    } ?: continue
+                    if (r.mediaUri.isBlank()) continue
+                    queue = queue.mapIndexed { j, x -> if (j == i) r else x }
+                    runCatching { c.replaceMediaItem(i, mediaItemOf(r)) }
+                }
+            }
         }
     }
 

@@ -40,23 +40,25 @@ fun buildController(context: Context, onReady: (MediaController) -> Unit) {
     }, ContextCompat.getMainExecutor(context))
 }
 
+/** Builds the queue media item for a track. */
+fun mediaItemOf(t: Track): MediaItem =
+    MediaItem.Builder()
+        .setMediaId(t.id)
+        .setUri(t.mediaUri)
+        .setMediaMetadata(
+            MediaMetadata.Builder()
+                .setTitle(t.title)
+                .setArtist(t.artist)
+                .setArtworkUri(t.artworkUri?.let(Uri::parse))
+                .build()
+        )
+        .build()
+
 /** Replaces the controller queue with [tracks] and starts playback at [startIndex]. */
 fun playTracks(controller: MediaController, tracks: List<Track>, startIndex: Int) {
     if (tracks.isEmpty()) return
     PlaybackGate.register(tracks)
-    val items = tracks.map { t ->
-        MediaItem.Builder()
-            .setMediaId(t.id)
-            .setUri(t.mediaUri)
-            .setMediaMetadata(
-                MediaMetadata.Builder()
-                    .setTitle(t.title)
-                    .setArtist(t.artist)
-                    .setArtworkUri(t.artworkUri?.let(Uri::parse))
-                    .build()
-            )
-            .build()
-    }
+    val items = tracks.map { mediaItemOf(it) }
     controller.setMediaItems(items, startIndex.coerceIn(0, items.lastIndex), 0L)
     controller.prepare()
     // The song stays paused until its lyrics are loaded, so playback and the
