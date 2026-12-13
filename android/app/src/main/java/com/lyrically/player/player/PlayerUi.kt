@@ -88,31 +88,31 @@ object PlaybackGate {
     }
 
     /** Pause now; resume once [track]'s lyrics load (or the cap elapses). */
-    fun hold(controller: MediaController, track: Track) {
+    fun hold(player: Player, track: Track) {
         val gen = synchronized(this) { ++generation }
-        controller.playWhenReady = false
+        player.playWhenReady = false
         scope.launch {
             withTimeoutOrNull(12_000) {
                 runCatching { LyricsRepository.forTrack(LyricallyApp.app, track) }
             }
             if (gen == generation &&
-                controller.currentMediaItem?.mediaId == track.id &&
-                !controller.isPlaying
+                player.currentMediaItem?.mediaId == track.id &&
+                !player.isPlaying
             ) {
-                controller.play()
+                player.play()
             }
         }
     }
 
     /** Queue transitions (auto-advance / skip): gate the incoming song too. */
-    fun onTrackChanged(controller: MediaController, mediaId: String?) {
+    fun onTrackChanged(player: Player, mediaId: String?) {
         if (mediaId == null) return
         val track = synchronized(known) { known[mediaId] }
         if (track == null) {
             // Unknown item: never stall playback on it.
-            controller.play()
+            player.play()
         } else {
-            hold(controller, track)
+            hold(player, track)
         }
     }
 }
