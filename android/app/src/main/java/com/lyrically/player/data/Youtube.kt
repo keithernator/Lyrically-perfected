@@ -1,9 +1,6 @@
 package com.lyrically.player.data
 
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -344,33 +341,72 @@ object Youtube {
 
     /**
      * Resolve the play/save URL of a YouTube track. Returns the track unchanged
-     * when it is already playable or the lookup fails.
+     * when it is already playable or the lookup fails. Two independent paths:
+     * the NewPipe extractor first, then the youtubei `player` endpoint — one
+     * broken lookup source must never make a song unplayable.
      */
     suspend fun resolve(track: Track): Track = withContext(Dispatchers.IO) {
-        start()
-        if (!started || track.source != TrackSource.YOUTUBE || track.mediaUri.isNotEmpty()) {
+        if (track.mediaUri.isNotEmpty() || track.source != TrackSource.YOUTUBE) {
             return@withContext track
         }
         val pageUrl = track.webUri ?: return@withContext track
-        runCatching {
-            val ex = service().getStreamExtractor(pageUrl)
-            ex.fetchPage()
-            val audio = ex.audioStreams.maxByOrNull { it.bitrate }
-                ?: return@withContext track
-            track.copy(
-                mediaUri = audio.content,
-                downloadUri = audio.content,
-                durationSec = if (track.durationSec == 0) ex.length.toInt() else track.durationSec,
-            )
-        }.getOrDefault(track)
+        start()
+        var url: String? = null
+        var length = 0L
+        if (started) {
+            runCatching {
+                val ex = service().getStreamExtractor(pageUrl)
+                ex.fetchPage()
+                url = ex.audioStreams.maxByOrNull { it.bitrate }?.content
+                length = ex.length
+            }
+        }
+        if (url.isNullOrBlank()) url = innertubeAudio(pageUrl)
+        if (url.isNullOrBlank()) return@withContext track
+        track.copy(
+            mediaUri = url!!,
+            downloadUri = url!!,
+            durationSec = if (track.durationSec == 0 && length > 0) length.toInt() else track.durationSec,
+        )
     }
 
-    /** Resolve every unresolved YouTube item in a queue (in parallel). */
-    suspend fun resolveAll(tracks: List<Track>): List<Track> = coroutineScope {
-        tracks.map { t ->
-            if (t.source == TrackSource.YOUTUBE && t.mediaUri.isEmpty()) async { resolve(t) }
-            else async { t }
-        }.awaitAll()
+    /**
+     * Fallback stream lookup: the youtubei `player` endpoint (ANDROID client)
+     * answers with adaptiveFormats carrying direct, unciphered stream URLs —
+     * a path independent of the NewPipe extractor. Protocol-level use only.
+     */
+    private fun innertubeAudio(pageUrl: String): String? {
+        val id = pageUrl.substringAfter("v=", "").take(11)
+        if (id.length != 11) return null
+        return runCatching {
+            val body = JSONObject().apply {
+                put("context", JSONObject().put("client", JSONObject().apply {
+                    put("clientName", "ANDROID")
+                    put("clientVersion", "19.09.37")
+                    put("androidSdkVersion", 30)
+                }))
+                put("videoId", id)
+                put("contentCheckOk", true)
+                put("racyCheckOk", true)
+            }
+            val r = service().post("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", body.toString())
+            val arr = r.obj.optJSONObject("streamingData")?.optJSONArray("adaptiveFormats")
+                ?: return@runCatching null
+            var best: String? = null
+            var bestBitrate = -1
+            for (i in 0 until arr.length()) {
+                val f = arr.optJSONObject(i) ?: continue
+                if (!f.optString("mime").startsWith("audio/")) continue
+                val u = f.optString("url") // unciphered entries only (skip signatureCipher)
+                if (u.isBlank()) continue
+                val br = f.optInt("bitrate", 0)
+                if (br > bestBitrate) {
+                    bestBitrate = br
+                    best = u
+                }
+            }
+            best
+        }.getOrNull()
     }
 
     /**

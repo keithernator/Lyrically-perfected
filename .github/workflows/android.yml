@@ -73,10 +73,11 @@ jobs:
           NOTES="$(cat <<EOF
           Native Android app (Kotlin + Jetpack Compose + Media3). Download the APK, allow installs from this source, install.
 
-          **What's new in v0.13.0** — playback is simple and reliable again:
-          - **The "wait for lyrics before playing" gate is REMOVED.** It could leave a perfectly ready song sitting paused at 0:00. Tapping a song now plays it immediately, every time — plain and dependable.
-          - **Fixed the player timer:** the total time used to show garbage like "2296:21" because milliseconds were printed as seconds (a 2:17 song is 137,781 ms). Times now display correctly (2:17).
-          - Kept: fast tap-to-play (only the tapped song's stream resolves up front), broken songs dropping out of the queue, the retrying/caching lyrics engine, the YouTube Music lyrics provider, the full developer notes, and the whole karaoke/star/beat experience.
+          **What's new in v0.14.0** — songs really play, and the app says why when they can't:
+          - **Full play-chain inspection fixed the silent playback failures.** Audio-focus arbitration can no longer freeze a tapped song at 0:00 with no audio (the app decides when its music plays); a tap made while the player is still connecting now waits for the real controller instead of silently dropping; a song whose stream can't be resolved is never queued into a dead 0:00 slot.
+          - **Two independent stream sources:** YouTube playback now has a second resolver (the youtubei player endpoint) backing up the NewPipe extractor — one broken lookup path no longer makes a song unplayable.
+          - **Visible failures:** tapping a song that can't play now shows a short message instead of doing nothing. Dead code from older releases was removed.
+          - Kept: instant tap-to-play, broken songs dropping out of the queue, the retrying/caching lyrics engine, the YouTube Music lyrics provider, the full developer notes, and the whole karaoke/star/beat experience.
 
           **Important:** streaming or saving media from YouTube outside the official apps violates YouTube's Terms of Service and may implicate copyright depending on your country and what you play. The YouTube integration is provided for the app owner's personal use — you are responsible for how you use it. Likewise, AZLyrics' pages prohibit third-party use; the AZLyrics provider is for the app owner's personal reference only.
 

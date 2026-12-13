@@ -31,7 +31,12 @@ class PlaybackService : MediaSessionService() {
                     .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
                     .setUsage(C.USAGE_MEDIA)
                     .build(),
-                /* handleAudioFocus = */ true
+                // handleAudioFocus = false. With true, a denied/failed focus request
+                // leaves the player "ready but suppressed": the song loads (duration
+                // shows) yet stays frozen at 0:00 with no audio and no error — the
+                // exact bug we chased across v0.11–v0.13. This is a music app; never
+                // let focus arbitration decide whether the tapped song may play.
+                /* handleAudioFocus = */ false
             )
             .setHandleAudioBecomingNoisy(true)
             .build()

@@ -26,11 +26,23 @@ fun buildController(context: Context, onReady: (MediaController) -> Unit) {
     val future = MediaController.Builder(context, token).buildAsync()
     future.addListener({
         try {
-            onReady(future.get())
+            val c = future.get()
+            PlayerBus.controller.value = c
+            onReady(c)
         } catch (e: Exception) {
             // Service failed to bind; the app stays usable with browsing/search.
         }
     }, ContextCompat.getMainExecutor(context))
+}
+
+/**
+ * Live view of the connected controller. [buildController] publishes it here.
+ * Code that may run after a suspension point (playQueue's bind-wait) must read
+ * THIS instead of a captured `controller` variable — a captured value stays null
+ * for the whole bind window and silently drops the tap.
+ */
+object PlayerBus {
+    val controller = kotlinx.coroutines.flow.MutableStateFlow<MediaController?>(null)
 }
 
 /** Builds the queue media item for a track. */

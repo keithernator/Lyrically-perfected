@@ -3,6 +3,7 @@ package com.lyrically.player
 import android.Manifest
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -96,6 +97,7 @@ import com.lyrically.player.data.Settings
 import com.lyrically.player.data.SortMode
 import com.lyrically.player.data.Track
 import com.lyrically.player.data.Youtube
+import com.lyrically.player.player.PlayerBus
 import com.lyrically.player.player.buildController
 import com.lyrically.player.player.mediaItemOf
 import com.lyrically.player.player.playTracks
@@ -291,32 +293,44 @@ private fun AppRoot(
             val first = withTimeoutOrNull(12_000) {
                 runCatching { Youtube.resolve(t) }.getOrDefault(t)
             } ?: t
+            if (first.mediaUri.isBlank()) {
+                // Never queue an item with no URI — the player would just stall
+                // at 0:00 with no error. Say so instead of failing silently.
+                Toast.makeText(
+                    context, "Couldn't get audio for \u201C${first.title}\u201D", Toast.LENGTH_SHORT
+                ).show()
+                return@launch
+            }
             val initial = list.mapIndexed { i, tr -> if (i == index) first else tr }
             queue = initial
             // Wait briefly for the media session to bind instead of dropping
-            // the request when the controller isn't ready yet.
-            val c = withTimeoutOrNull(8_000) {
-                while (controller == null) delay(100)
-                controller
+            // the request when the controller isn't ready yet. Read the LIVE
+            // controller (PlayerBus): a captured `controller` val goes stale
+            // during this suspend and silently drops taps made while binding.
+            withTimeoutOrNull(8_000) {
+                while (PlayerBus.controller.value == null) delay(100)
             }
-            if (c != null) playTracks(c, initial, index)
+            val c = PlayerBus.controller.value ?: controller
+            if (c == null || !c.isConnected) {
+                Toast.makeText(context, "Player isn't ready — try again", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            playTracks(c, initial, index)
             History.record(context, initial.getOrNull(index) ?: t)
             dataVersion++
             sheetOpen = true
             // Fill the remaining songs' streams in the background so
             // auto-advance works; each resolved song is swapped in place.
-            if (c != null) {
-                for (i in initial.indices) {
-                    if (i == index) continue
-                    val tr = initial[i]
-                    if (tr.mediaUri.isNotBlank()) continue
-                    val r = withTimeoutOrNull(12_000) {
-                        runCatching { Youtube.resolve(tr) }.getOrNull()
-                    } ?: continue
-                    if (r.mediaUri.isBlank()) continue
-                    queue = queue.mapIndexed { j, x -> if (j == i) r else x }
-                    runCatching { c.replaceMediaItem(i, mediaItemOf(r)) }
-                }
+            for (i in initial.indices) {
+                if (i == index) continue
+                val tr = initial[i]
+                if (tr.mediaUri.isNotBlank()) continue
+                val r = withTimeoutOrNull(12_000) {
+                    runCatching { Youtube.resolve(tr) }.getOrNull()
+                } ?: continue
+                if (r.mediaUri.isBlank()) continue
+                queue = queue.mapIndexed { j, x -> if (j == i) r else x }
+                runCatching { c.replaceMediaItem(i, mediaItemOf(r)) }
             }
         }
     }
@@ -567,7 +581,19 @@ private fun AppRoot(
 
                         "news" -> InfoScreen(
                             "News From Developers",
-                            "v0.12.0 — playback & providers\n\n" +
+                            "v0.14.0 — songs really play\n\n" +
+                                "• Full play-chain inspection: playback can no longer be " +
+                                "silently blocked (audio-focus suppression and a stale " +
+                                "player connection are fixed)\n" +
+                                "• Two independent stream sources back up YouTube " +
+                                "playback\n" +
+                                "• Tapping a song that can't play now says why instead " +
+                                "of doing nothing\n\n" +
+                                "v0.13.0 — gate removed & timer fixed\n\n" +
+                                "• Removed the lyrics-wait playback gate — tapping a " +
+                                "song plays it immediately, always\n" +
+                                "• Fixed garbled time labels like 2296:21\n\n" +
+                                "v0.12.0 — playback & providers\n\n" +
                                 "• Songs now start only once their lyrics are loaded — instantly " +
                                 "when they're already in memory, and never stuck (12 s cap)\n" +
                                 "• New lyrics provider: YouTube Music (official-audio match + " +
