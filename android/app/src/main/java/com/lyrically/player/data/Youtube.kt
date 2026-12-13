@@ -59,6 +59,14 @@ object Youtube {
         return extractorSearch(query).filter { looksLikeMusic(it) }
     }
 
+    /**
+     * Video ids of the best YouTube Music matches for a query — lets the
+     * lyrics engine find a song's official audio (and its captions) even for
+     * tracks that did not come from YouTube.
+     */
+    suspend fun musicMatches(query: String): List<String> =
+        musicSearch(query).map { it.id.removePrefix("yt-") }
+
     /** YouTube Music search (WEB_REMIX innertube). Empty on any failure. */
     private suspend fun musicSearch(query: String): List<Track> = withContext(Dispatchers.IO) {
         runCatching {

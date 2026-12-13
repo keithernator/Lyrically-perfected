@@ -73,11 +73,11 @@ jobs:
           NOTES="$(cat <<EOF
           Native Android app (Kotlin + Jetpack Compose + Media3). Download the APK, allow installs from this source, install.
 
-          **What's new in v0.11.0** — playback waits for lyrics, cleaner queue, lyrics bug fixed:
-          - **Songs start only once their lyrics are loaded** — the karaoke glow is ready the moment the music begins. Applies to song changes and auto-advance. If lyrics are slow, playback starts anyway after ~12 s so it never gets stuck.
-          - **Songs that won't play disappear from the queue:** unplayable entries never enter the queue, and if one breaks mid-play (dead link, removed video) it is dropped automatically and the next song continues.
-          - **Fixed: "Lyrics not found" appearing sometimes for songs that do have lyrics** — the provider race now retries once before giving up, results are cached for the session (and "not found" self-heals after 2 minutes), and concurrent requests share one fetch (no double transcription either).
-          - v0.10.x features kept: ElevenLabs transcription (your key), YouTube Music search, beat-pulsing karaoke star, per-letter glow, AZLyrics provider, track actions, wave identity, ocean-blue theme, song-colored background, translations.
+          **What's new in v0.12.0** — playback fixed, YouTube Music lyrics provider, full dev notes:
+          - **Fixed: songs would not play** — the v0.11.0 queue filter could drop every track whose stream wasn't resolved yet, and the lyrics gate could leave playback paused. Now the gate plays songs **instantly when their lyrics are already loaded**, always resumes after loading (never stuck), and broken songs are dropped at play time instead of blocking the queue.
+          - **New lyrics provider: YouTube Music** — finds the song's official audio on YouTube Music and reads its captions, so even iTunes/Audius/local tracks can get timed lyrics. (Settings → Lyrics → Enabled providers.)
+          - **News From Developers now lists every release** (v0.1.0 → v0.12.0).
+          - v0.11.x/v0.10.x features kept: lyrics-loaded playback start, queue cleanup, ElevenLabs transcription (your key), beat-pulsing karaoke star, per-letter glow, AZLyrics provider, wave identity, ocean-blue theme, song-colored background.
 
           **Important:** streaming or saving media from YouTube outside the official apps violates YouTube's Terms of Service and may implicate copyright depending on your country and what you play. The YouTube integration is provided for the app owner's personal use — you are responsible for how you use it. Likewise, AZLyrics' pages prohibit third-party use; the AZLyrics provider is for the app owner's personal reference only.
 

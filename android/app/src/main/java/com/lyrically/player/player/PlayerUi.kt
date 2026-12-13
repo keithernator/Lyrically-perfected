@@ -43,15 +43,8 @@ fun buildController(context: Context, onReady: (MediaController) -> Unit) {
 /** Replaces the controller queue with [tracks] and starts playback at [startIndex]. */
 fun playTracks(controller: MediaController, tracks: List<Track>, startIndex: Int) {
     if (tracks.isEmpty()) return
-    // Songs that can't play (no resolvable audio) never enter the queue.
-    val playable = tracks.filter { it.mediaUri.isNotBlank() }
-    if (playable.isEmpty()) return
-    PlaybackGate.register(playable)
-    val wantedId = tracks.getOrNull(startIndex)?.id
-    val start = playable.indexOfFirst { it.id == wantedId }
-        .coerceAtLeast(0)
-        .coerceAtMost(playable.lastIndex)
-    val items = playable.map { t ->
+    PlaybackGate.register(tracks)
+    val items = tracks.map { t ->
         MediaItem.Builder()
             .setMediaId(t.id)
             .setUri(t.mediaUri)
@@ -64,11 +57,12 @@ fun playTracks(controller: MediaController, tracks: List<Track>, startIndex: Int
             )
             .build()
     }
-    controller.setMediaItems(items, start, 0L)
+    controller.setMediaItems(items, startIndex.coerceIn(0, items.lastIndex), 0L)
     controller.prepare()
     // The song stays paused until its lyrics are loaded, so playback and the
-    // karaoke glow start together.
-    PlaybackGate.hold(controller, playable[start])
+    // karaoke glow start together. When the lyrics are already in memory the
+    // song starts immediately — the gate never blocks a ready song.
+    PlaybackGate.hold(controller, tracks[startIndex.coerceIn(0, tracks.lastIndex)])
 }
 
 /**
@@ -87,18 +81,26 @@ object PlaybackGate {
         synchronized(known) { for (t in tracks) known[t.id] = t }
     }
 
-    /** Pause now; resume once [track]'s lyrics load (or the cap elapses). */
+    /**
+     * Pause now; resume once [track]'s lyrics load (or the cap elapses).
+     * When the lyrics are already in memory the song plays immediately —
+     * the gate never delays a song whose lyrics are ready.
+     */
     fun hold(player: Player, track: Track) {
+        val lyricsReady = track.lyrics != null || LyricsRepository.isCached(track.id)
+        if (lyricsReady) {
+            player.play()
+            return
+        }
         val gen = synchronized(this) { ++generation }
         player.playWhenReady = false
         scope.launch {
             withTimeoutOrNull(12_000) {
                 runCatching { LyricsRepository.forTrack(LyricallyApp.app, track) }
             }
-            if (gen == generation &&
-                player.currentMediaItem?.mediaId == track.id &&
-                !player.isPlaying
-            ) {
+            // Always resume the song this request owns — play() is
+            // idempotent, and this can never leave playback stranded.
+            if (gen == generation && player.currentMediaItem?.mediaId == track.id) {
                 player.play()
             }
         }

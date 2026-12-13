@@ -594,6 +594,31 @@ object LyricsProviders {
         Youtube.captions(t)
     }
 
+    /**
+     * Finds the song on YouTube Music (official audio match) and reads the
+     * matched video's captions — so even tracks that did not come from
+     * YouTube (iTunes, Audius, local files…) can get timed lyrics.
+     */
+    private val youtubeMusic = Provider("YouTube Music") { t ->
+        val ids = Youtube.musicMatches("${t.title} ${t.artist}")
+        for (id in ids.take(2)) {
+            if (id.isBlank()) continue
+            val fake = Track(
+                id = "yt-$id",
+                title = t.title,
+                artist = t.artist,
+                artworkUri = null,
+                mediaUri = "",
+                durationSec = 0,
+                source = TrackSource.YOUTUBE,
+                webUri = "https://www.youtube.com/watch?v=$id",
+            )
+            val lrc = Youtube.captions(fake)
+            if (!lrc.isNullOrBlank()) return@Provider lrc
+        }
+        null
+    }
+
     /** Display order (matches the reference "Enabled providers" list). */
     val ALL: List<Provider> = listOf(
         boidu("getLyrics"),
@@ -607,6 +632,7 @@ object LyricsProviders {
         azLyrics,
         simpMusic,
         youtubeCaptions,
+        youtubeMusic,
     )
 
     val NAMES: List<String> = ALL.map { it.name }

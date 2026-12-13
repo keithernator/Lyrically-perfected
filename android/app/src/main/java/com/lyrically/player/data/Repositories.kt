@@ -541,6 +541,14 @@ object LyricsRepository {
     private val cache = HashMap<String, Entry>()
     private val inflight = HashMap<String, Deferred<LyricsResult>>()
 
+    /** True when this song's lyrics are already in memory (never "not found"). */
+    fun isCached(trackId: String): Boolean {
+        synchronized(cache) {
+            val e = cache[trackId] ?: return false
+            return e.result.source != "—"
+        }
+    }
+
     suspend fun forTrack(context: android.content.Context, track: Track): LyricsResult {
         val now = System.currentTimeMillis()
         synchronized(cache) {

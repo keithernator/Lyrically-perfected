@@ -18,8 +18,9 @@ the glow **lights each letter smoothly, karaoke-style, as the singer sings
 it** (word-accurate where word timings exist), with a little star that flies
 across the line trailing a broken glowing line — its halo, ring and sparks
 **pulse on the beat** detected live from the playing audio. Songs **start
-only once their lyrics are loaded** (or after ~12 s, so playback never gets
-stuck), and songs that won't play are automatically removed from the queue.
+together with their lyrics** — instantly when the lyrics are already in
+memory, otherwise once they load (or after ~12 s, so playback never gets
+stuck) — and songs that won't play are automatically removed from the queue.
 
 **Library & offline** — any result can be saved for offline playback
 (`filesDir/offline/`), demo catalog bundled as app assets. The **Library** tab
@@ -51,8 +52,9 @@ salted hashes, or via Firebase — see below), timestamped play history,
 
 **Lyrics providers** — Settings → Lyrics → "Enabled providers" (like the
 reference design): BetterLyrics, BetterLyrics Portato, YouLyPlus, Binimum,
-lrc.red, LrcLib, KuGou, Megalobiz, **AZLyrics**, SimpMusic and YouTube
-captions. All enabled providers are queried in parallel; the first good
+lrc.red, LrcLib, KuGou, Megalobiz, **AZLyrics**, SimpMusic, YouTube captions
+and **YouTube Music** (official-audio match + captions — works for any track
+source). All enabled providers are queried in parallel; the first good
 result wins. LRC and TTML timings are kept so lyrics highlight line by line.
 
 **ElevenLabs transcription (bring your own key)** — paste your own ElevenLabs
@@ -115,6 +117,7 @@ everything stays on-device exactly as before. No keys are ever committed here.
 | Megalobiz | `megalobiz.com` search + page scrape | LRC |
 | AZLyrics | `azlyrics.com/lyrics/{artist}/{song}.html` | untimed fallback |
 | SimpMusic | `api-lyrics.simpmusic.org/v1/{videoId}` | word timings |
+| YouTube Music | music.youtube.com match + captions | any track source |
 | YouTube captions | NewPipe Extractor subtitles | manual > auto |
 
 These are community services; they can change or disappear. The engine treats
@@ -126,6 +129,7 @@ every provider as best-effort and falls through to the next one.
 |---|---|---|
 | Search results vanished after rotating the phone | Search state held in plain `remember`, dropped on configuration changes | Process-scoped `SearchStateHolder` |
 | "Lyrics not found" showed up intermittently for songs that do have lyrics | A single provider race with no retry — one flaky network wave surfaced as a permanent failure | The race now retries once before giving up, results are cached for the session ("not found" self-heals after 2 minutes), and concurrent requests share one fetch |
+| Songs stopped playing (v0.11.0) even with lyrics loaded | The queue filter dropped every track whose stream wasn't resolved yet, and the lyrics gate could strand playback paused | The filter is gone (broken songs are dropped at play time instead); the gate plays instantly when lyrics are already in memory and always resumes after loading |
 | Crash when a search returned the same track twice | `LazyColumn` keys trusted external API ids to be unique | Deduplicate results before rendering |
 | Offline songs showed a blank cover | Downloader saved only audio | Artwork saved too and preferred locally |
 | Web app kept showing an old UI after updates | Service worker served the cached shell first | Network-first navigations |

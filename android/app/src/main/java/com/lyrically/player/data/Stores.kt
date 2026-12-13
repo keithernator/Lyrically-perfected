@@ -246,7 +246,7 @@ object Settings {
             elevenLabsApiKey = o.optString("elevenLabsApiKey", ""),
             bgImageFile = o.optString("bgImageFile", ""),
             bgOpacity = o.optDouble("bgOpacity", 0.18).toFloat(),
-            lyricsProviders = o.optString("lyricsProvidersV2", ""),
+            lyricsProviders = o.optString("lyricsProvidersV3", ""),
             lyricsLanguage = o.optString("lyricsLanguage", "en"),
             translationEnabled = o.optBoolean("translationEnabled", true),
         )
@@ -259,7 +259,7 @@ object Settings {
         put("elevenLabsApiKey", keys.elevenLabsApiKey)
         put("bgImageFile", keys.bgImageFile)
         put("bgOpacity", keys.bgOpacity.toDouble())
-        put("lyricsProvidersV2", keys.lyricsProviders)
+        put("lyricsProvidersV3", keys.lyricsProviders)
         put("lyricsLanguage", keys.lyricsLanguage)
         put("translationEnabled", keys.translationEnabled)
     })

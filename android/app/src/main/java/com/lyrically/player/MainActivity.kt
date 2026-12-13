@@ -538,7 +538,50 @@ private fun AppRoot(
 
                         "news" -> InfoScreen(
                             "News From Developers",
-                            "v0.2.0 — the big one\n\n" +
+                            "v0.12.0 — playback & providers\n\n" +
+                                "• Songs now start only once their lyrics are loaded — instantly " +
+                                "when they're already in memory, and never stuck (12 s cap)\n" +
+                                "• New lyrics provider: YouTube Music (official-audio match + " +
+                                "captions, works for any track source)\n" +
+                                "• Songs that won't play are dropped from the queue automatically\n" +
+                                "• Fixed: \"Lyrics not found\" appearing intermittently for songs " +
+                                "that do have lyrics\n\n" +
+                                "v0.11.0 — playback waits for lyrics\n\n" +
+                                "• The song stays paused until its lyrics load, then the karaoke " +
+                                "glow starts together with the music\n" +
+                                "• Queue cleanup: unplayable songs never enter the queue\n\n" +
+                                "v0.10.0 — ElevenLabs transcription\n\n" +
+                                "• Bring your own ElevenLabs API key (Settings) and transcribe " +
+                                "songs into word-timed lyrics when no provider has them\n\n" +
+                                "v0.9.0 — YouTube Music search & beat\n\n" +
+                                "• Search queries YouTube Music first — real songs, not random " +
+                                "videos\n" +
+                                "• The karaoke star flies smoothly and pulses to the beat, " +
+                                "detected from the playing audio\n\n" +
+                                "v0.8.0 — karaoke glow v2\n\n" +
+                                "• Per-letter glow: each letter lights up smoothly as it's sung\n" +
+                                "• A star hops word to word with a broken glowing trail\n\n" +
+                                "v0.7.0 — karaoke & AZLyrics\n\n" +
+                                "• Karaoke-style lyric fill synced to the singer\n" +
+                                "• AZLyrics provider (untimed fallback)\n\n" +
+                                "v0.6.0 — artist & album pages\n\n" +
+                                "• Long-press any track: start radio, add to playlist, download, " +
+                                "copy link, view artist/album, details\n" +
+                                "• Smoother scrolling everywhere\n\n" +
+                                "v0.5.0 — the wave identity\n\n" +
+                                "• Rolling wave logo, wave-rush intro, ocean-blue theme\n" +
+                                "• Song-colored gradient background\n\n" +
+                                "v0.4.1 — smoother & smarter translations\n\n" +
+                                "• Translation no longer shows API error text as lyrics\n\n" +
+                                "v0.4.0 — synced lyrics that light up\n\n" +
+                                "• LRC/TTML timestamps kept so the current line glows and " +
+                                "auto-scrolls\n" +
+                                "• Multi-provider lyrics engine (10 providers, first good result " +
+                                "wins)\n\n" +
+                                "v0.3.0 — YouTube & Firebase\n\n" +
+                                "• YouTube streaming in-app (NewPipe Extractor), offline saving\n" +
+                                "• Firebase login sync, on-device scanning\n\n" +
+                                "v0.2.0 — the big one\n\n" +
                                 "• ArchiveTune-inspired refresh: warm dark palette, overlapping " +
                                 "cards, floating mini player\n" +
                                 "• Accounts: register / log in (stored locally, hashed)\n" +
@@ -549,7 +592,10 @@ private fun AppRoot(
                                 "• Lyrics on every song (LRCLIB + bundled)\n" +
                                 "• Blurry photo background, animated intro\n" +
                                 "• Bug fixes: rotation losing search, offline artwork, " +
-                                "duplicate list keys",
+                                "duplicate list keys\n\n" +
+                                "v0.1.0 — first release\n\n" +
+                                "• The original Lyrically: bundled demo tracks, search, " +
+                                "library, mini player",
                         )
 
                         "releases" -> InfoScreen(
