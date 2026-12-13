@@ -379,7 +379,7 @@ object Youtube {
         val id = pageUrl.substringAfter("v=", "").take(11)
         if (id.length != 11) return null
         return runCatching {
-            val body = JSONObject().apply {
+            val payload = JSONObject().apply {
                 put("context", JSONObject().put("client", JSONObject().apply {
                     put("clientName", "ANDROID")
                     put("clientVersion", "19.09.37")
@@ -388,24 +388,41 @@ object Youtube {
                 put("videoId", id)
                 put("contentCheckOk", true)
                 put("racyCheckOk", true)
-            }
-            val r = service().post("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", body.toString())
-            val arr = r.obj.optJSONObject("streamingData")?.optJSONArray("adaptiveFormats")
-                ?: return@runCatching null
-            var best: String? = null
-            var bestBitrate = -1
-            for (i in 0 until arr.length()) {
-                val f = arr.optJSONObject(i) ?: continue
-                if (!f.optString("mime").startsWith("audio/")) continue
-                val u = f.optString("url") // unciphered entries only (skip signatureCipher)
-                if (u.isBlank()) continue
-                val br = f.optInt("bitrate", 0)
-                if (br > bestBitrate) {
-                    bestBitrate = br
-                    best = u
+            }.toString()
+            val conn = URL("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
+                .openConnection() as HttpURLConnection
+            try {
+                conn.requestMethod = "POST"
+                conn.doOutput = true
+                conn.connectTimeout = 12000
+                conn.readTimeout = 12000
+                conn.setRequestProperty("Content-Type", "application/json")
+                conn.setRequestProperty(
+                    "User-Agent",
+                    "com.google.android.youtube/19.09.37 (Linux; U; Android 11) gzip",
+                )
+                conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                if (conn.responseCode !in 200..299) return@runCatching null
+                val arr = JSONObject(conn.inputStream.bufferedReader().readText())
+                    .optJSONObject("streamingData")?.optJSONArray("adaptiveFormats")
+                    ?: return@runCatching null
+                var best: String? = null
+                var bestBitrate = -1
+                for (i in 0 until arr.length()) {
+                    val f = arr.optJSONObject(i) ?: continue
+                    if (!f.optString("mime").startsWith("audio/")) continue
+                    val u = f.optString("url") // unciphered entries only (skip signatureCipher)
+                    if (u.isBlank()) continue
+                    val br = f.optInt("bitrate", 0)
+                    if (br > bestBitrate) {
+                        bestBitrate = br
+                        best = u
+                    }
                 }
+                best
+            } finally {
+                conn.disconnect()
             }
-            best
         }.getOrNull()
     }
 
