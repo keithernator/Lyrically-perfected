@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -52,6 +53,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -77,11 +79,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import com.lyrically.player.data.LyricLine
+import com.lyrically.player.data.LyricPicks
 import com.lyrically.player.data.LyricsRepository
 import com.lyrically.player.data.LyricsResult
+import com.lyrically.player.data.LyricsProviders
 import com.lyrically.player.data.Settings
 import com.lyrically.player.data.Track
 import com.lyrically.player.data.TrackSource
@@ -89,6 +94,7 @@ import com.lyrically.player.data.Translate
 import com.lyrically.player.data.formatTime
 import com.lyrically.player.player.BeatBus
 import com.lyrically.player.player.PlayerState
+import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -396,6 +402,11 @@ private fun SyncedLyrics(track: Track, positionMs: Long) {
     var result by remember(track.id) { mutableStateOf<LyricsResult?>(null) }
     var subs by remember(track.id) { mutableStateOf<Map<Int, String>>(emptyMap()) }
     var loading by remember(track.id) { mutableStateOf(true) }
+    // Source comparison: every provider's lyrics for this song, side by side.
+    val scope = rememberCoroutineScope()
+    var compare by remember(track.id) { mutableStateOf(false) }
+    var comparing by remember(track.id) { mutableStateOf(false) }
+    var candidates by remember(track.id) { mutableStateOf<List<LyricsResult>>(emptyList()) }
 
     LaunchedEffect(track.id) {
         loading = true
@@ -423,7 +434,7 @@ private fun SyncedLyrics(track: Track, positionMs: Long) {
     val activeIdx = if (timed) {
         var idx = -1
         for (i in lines.indices) {
-            val t = lines[i].timeMs ?: continue
+            val t = lines[i].timeMs
             if (t <= positionMs) idx = i else break
         }
         idx
@@ -442,6 +453,111 @@ private fun SyncedLyrics(track: Track, positionMs: Long) {
         activeIdx = activeIdx,
         posState = posState,
     )
+
+    // ---- source comparison: every provider's lyrics, side by side ----
+    if (compare) {
+        Dialog(onDismissRequest = { compare = false }) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 580.dp),
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    Text(
+                        "Compare lyrics sources",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        "Timed sources follow the song line by line; plain text doesn't. " +
+                            "Your pick is remembered for this song.",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    when {
+                        comparing -> Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Text("Asking every source…", style = MaterialTheme.typography.bodyMedium)
+                        }
+
+                        candidates.isEmpty() -> Text(
+                            "No source has lyrics for this song.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+
+                        else -> Row(
+                            Modifier
+                                .weight(1f, fill = false)
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            for (c in candidates) {
+                                val using = result?.source == c.source
+                                Column(Modifier.width(272.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            c.source,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            modifier = Modifier.weight(1f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            if (c.timed) "⏱ follows" else "plain text",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (c.timed) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Spacer(Modifier.height(6.dp))
+                                    OutlinedButton(
+                                        onClick = {
+                                            LyricPicks.set(context, track.id, c.source)
+                                            result = c
+                                            compare = false
+                                        },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Text(if (using) "✓ Using these" else "Use these lyrics")
+                                    }
+                                    Spacer(Modifier.height(8.dp))
+                                    Column(
+                                        Modifier
+                                            .heightIn(max = 380.dp)
+                                            .verticalScroll(rememberScrollState())
+                                    ) {
+                                        for (line in c.lines) {
+                                            if (line.text.isBlank()) continue
+                                            Text(
+                                                line.text,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                lineHeight = 22.sp,
+                                            )
+                                            line.sub?.let {
+                                                Text(
+                                                    it,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                            Spacer(Modifier.height(7.dp))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -499,10 +615,27 @@ private fun SyncedLyricsBody(
                     fontWeight = FontWeight.ExtraBold,
                     modifier = Modifier.weight(1f),
                 )
+                val res = result
                 Text(
-                    "Source: " + (result?.source ?: (if (loading) "…" else "—")),
+                    buildString {
+                        append("Source: ")
+                        append(res?.source ?: (if (loading) "…" else "—"))
+                        if (res != null && res.source != "—" && !res.timed) append(" · plain text")
+                    } + " ▾",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.clickable {
+                        // Source picker: compare every provider's lyrics for
+                        // this song side by side and keep the one you like.
+                        compare = true
+                        if (candidates.isEmpty() && !comparing) {
+                            comparing = true
+                            scope.launch {
+                                candidates = LyricsProviders.fetchAll(context, track)
+                                comparing = false
+                            }
+                        }
+                    },
                 )
             }
             Spacer(Modifier.height(10.dp))

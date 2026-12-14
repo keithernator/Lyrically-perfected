@@ -543,9 +543,13 @@ object LyricsRepository {
 
     suspend fun forTrack(context: android.content.Context, track: Track): LyricsResult {
         val now = System.currentTimeMillis()
+        val pick = LyricPicks.get(context, track.id)
         synchronized(cache) {
             cache[track.id]?.let { e ->
-                if (e.result.source != "—" || now - e.at < 120_000) return e.result
+                // A cached result only counts while it matches the user's
+                // per-song source pick (if there is one).
+                val pickOk = pick.isBlank() || e.result.source == pick
+                if (pickOk && (e.result.source != "—" || now - e.at < 120_000)) return e.result
             }
         }
         val deferred = synchronized(cache) {
@@ -568,7 +572,10 @@ object LyricsRepository {
     private suspend fun fetch(context: android.content.Context, track: Track): LyricsResult =
         withContext(Dispatchers.IO) {
             runCatching {
-                LyricsProviders.forTrack(context, track)
+                // The user's per-song source pick wins outright.
+                val pick = LyricPicks.get(context, track.id)
+                (if (pick.isNotBlank()) LyricsProviders.forName(context, track, pick) else null)
+                    ?: LyricsProviders.forTrack(context, track)
                     ?: run {
                         // Last resort: transcribe with the user's own
                         // ElevenLabs key — word-timed lyrics the karaoke

@@ -222,6 +222,20 @@ object Playlists {
 
 /* ------------------------------------------------------------- settings */
 
+/** Per-song lyric source picks: track id → the provider the user chose. */
+object LyricPicks {
+    private const val KEY = "lyricPicks"
+
+    fun get(context: Context, trackId: String): String =
+        readJson(context, KEY).optString(trackId, "")
+
+    fun set(context: Context, trackId: String, source: String) {
+        val o = readJson(context, KEY)
+        if (source.isBlank()) o.remove(trackId) else o.put(trackId, source)
+        writeJson(context, KEY, o)
+    }
+}
+
 object Settings {
     private const val KEY = "settings"
 

@@ -17,9 +17,12 @@ song art): the current line glows, scales up and scrolls automatically — and
 the glow **lights each letter smoothly, karaoke-style, as the singer sings
 it** (word-accurate where word timings exist), with a little star that flies
 across the line trailing a broken glowing line — its halo, ring and sparks
-**pulse on the beat** detected live from the playing audio. Tapping a song
-**plays it immediately**, and songs that won't play are automatically
-removed from the queue.
+**pulse on the beat** with the timed lyrics' word onsets. The **Source ▾
+picker** opens a side-by-side comparison of every provider's lyrics for the
+current song: timed sources follow the singer line by line, plain-text ones
+don't — tap *Use these lyrics* and the pick is remembered for that song.
+Tapping a song **plays it immediately**, and songs that won't play are
+automatically removed from the queue.
 
 **Library & offline** — any result can be saved for offline playback
 (`filesDir/offline/`), demo catalog bundled as app assets. The **Library** tab
@@ -87,6 +90,10 @@ feature is provided for the app owner's **personal use** (like NewPipe itself);
 you are responsible for how you use it. If you prefer the compliant path,
 YouTube results can still be opened in the YouTube app from the player sheet.
 
+The lyrics providers that read public pages (AZLyrics, Genius) likewise
+prohibit third-party use in their terms; those providers are for the app
+owner's personal reference only.
+
 ## Firebase (optional)
 
 The app is fully local out of the box. To add **cloud accounts + sync**:
@@ -115,6 +122,7 @@ everything stays on-device exactly as before. No keys are ever committed here.
 | KuGou | `lyrics.kugou.com` search/download | base64 LRC |
 | Megalobiz | `megalobiz.com` search + page scrape | LRC |
 | AZLyrics | `azlyrics.com/lyrics/{artist}/{song}.html` | untimed fallback |
+| Genius | `genius.com` search + lyric containers | untimed fallback |
 | SimpMusic | `api-lyrics.simpmusic.org/v1/{videoId}` | word timings |
 | YouTube Music | music.youtube.com match + captions | any track source |
 | YouTube captions | NewPipe Extractor subtitles | manual > auto |
@@ -133,6 +141,7 @@ every provider as best-effort and falls through to the next one.
 | Song stuck paused at 0:00 with garbage time "2296:21" (v0.11–v0.12) | The "wait for lyrics before playing" gate could leave a ready song paused forever, and player times in milliseconds were printed by a seconds formatter (137,781 ms → "2296:21") | The gate is **removed entirely** — tap = play, always; the timer now formats milliseconds correctly |
 | Song still wouldn't play (v0.11–v0.13) | Full play-chain inspection found four silent failure points: audio-focus arbitration could leave the player "ready but suppressed" (loaded song, frozen 0:00, no audio, no error), a tap during session binding captured a stale null controller and waited 8 s then dropped silently, a track whose stream lookup failed was queued with an empty URI and stalled at 0:00, and all of these failed with no user feedback | Focus handling is off (this app decides when its music plays); the bind-wait reads the live controller; a track with no resolved audio is never queued and tapping it says why; YouTube streams have two independent resolvers (NewPipe extractor + youtubei player endpoint fallback) |
 | Song still wouldn't play, and nothing said why (v0.14.0) | The tap reached `prepare()`+`play()` with a real stream URL, so the failure was downstream: (a) the audio path was wrapped by the custom beat-tap audio sink, and (b) the YouTube stream URLs (ANDROID-client) were fetched with a default player user agent that can draw 403s — and `onPlayerError` dropped failed songs **silently** | The audio path is stock media3 (the beat tap is gone; the star pulses with the lyric word onsets instead); every request sends a YouTube-compatible identity; every `onPlayerError` shows its exact error code, and a watchdog reports the player state if starting fails |
+| Lyrics showed but never followed the song (v0.14.x) | When every timed provider missed for a song, the fallback text was plain/untimed — there was no line timing to follow, and the UI didn't say so or offer a way to switch sources | The Source ▾ picker compares every provider's lyrics side by side with "⏱ follows / plain text" badges, the chosen source is remembered per song, absurd timestamps are demoted to untimed, and untimed results are labeled "plain text" in the panel |
 | Crash when a search returned the same track twice | `LazyColumn` keys trusted external API ids to be unique | Deduplicate results before rendering |
 | Offline songs showed a blank cover | Downloader saved only audio | Artwork saved too and preferred locally |
 | Web app kept showing an old UI after updates | Service worker served the cached shell first | Network-first navigations |

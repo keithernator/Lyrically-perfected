@@ -596,6 +596,11 @@ private fun AppRoot(
 
                         "news" -> InfoScreen(
                             "News From Developers",
+                            "v0.15.0 — compare lyric sources\n\n" +
+                                "• The Source ▾ picker compares every provider’s lyrics for the current song side by side — timed sources say “⏱ follows”, plain ones say so too\n" +
+                                "• Tap Use these lyrics and the pick is remembered for that song\n" +
+                                "• New provider: Genius — plain-text fallback like AZLyrics\n" +
+                                "• Why lyrics sometimes didn’t follow: no timed source had the song; the panel now labels plain text and the picker switches to one that follows\n\n" +
                             "v0.14.1 — nothing fails silently\n\n" +
                                 "• Stock audio path: the custom beat-tap audio sink is gone — the karaoke star now pulses with the word onsets of the timed lyrics\n" +
                                 "• Stream requests use a YouTube-compatible player identity, so the songs get their audio\n" +

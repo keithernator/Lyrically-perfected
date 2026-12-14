@@ -595,6 +595,78 @@ object LyricsProviders {
     }
 
     /**
+     * Genius (genius.com) — plain untimed text like AZLyrics. Search goes
+     * through the site's public JSON search endpoint; the lyric body lives
+     * in the divs marked data-lyrics-container="true".
+     * ToS note: genius.com prohibits third-party scraping — this provider is
+     * for the app owner's personal reference only.
+     */
+    private val genius = Provider("Genius") { t ->
+        val search = httpGet("https://genius.com/api/search/song?q=${enc(t.artist + " " + t.title)}")
+            ?: return@Provider null
+        var url = ""
+        var urlScore = -1
+        val sections = JSONObject(search).optJSONObject("response")?.optJSONArray("sections")
+        if (sections != null) {
+            for (s in 0 until sections.length()) {
+                val hits = sections.optJSONObject(s)?.optJSONArray("hits") ?: continue
+                for (i in 0 until hits.length()) {
+                    val r = hits.optJSONObject(i)?.optJSONObject("result") ?: continue
+                    if (r.optString("type") != "song") continue
+                    val u = r.optString("url")
+                    if (u.isBlank()) continue
+                    val title = r.optString("title")
+                    val artist = r.optJSONObject("primary_artist")?.optString("name") ?: ""
+                    val titleOk = title.contains(t.title, true) || t.title.contains(title, true)
+                    val artistOk = artist.contains(t.artist, true) || t.artist.contains(artist, true)
+                    val score = (if (titleOk) 2 else 0) + (if (artistOk) 1 else 0)
+                    if (score > urlScore) {
+                        urlScore = score
+                        url = u
+                    }
+                }
+            }
+        }
+        if (url.isBlank()) return@Provider null
+        extractGeniusLyrics(httpGet(url) ?: return@Provider null)
+    }
+
+    /**
+     * Genius marks each lyric block with data-lyrics-container="true"; inside,
+     * lines are separated by <br>. Walks nested divs so a container is never
+     * cut short at an inner tag.
+     */
+    private fun extractGeniusLyrics(html: String): String? {
+        val out = StringBuilder()
+        val marker = "data-lyrics-container=\"true\""
+        var idx = html.indexOf(marker)
+        while (idx >= 0) {
+            val open = html.indexOf('>', idx)
+            if (open < 0) break
+            var depth = 1
+            var end = -1
+            val tag = Regex("</?div\\b", RegexOption.IGNORE_CASE)
+            var m = tag.find(html, open + 1)
+            while (m != null) {
+                if (m.value.startsWith("</")) depth-- else depth++
+                if (depth == 0) {
+                    end = m.range.first
+                    break
+                }
+                m = tag.find(html, m.range.last + 1)
+            }
+            out.append(html, open + 1, if (end >= 0) end else html.length).append('\n')
+            idx = html.indexOf(marker, open + 1)
+        }
+        if (out.isEmpty()) return null
+        val text = out.toString()
+            .replace(Regex("(?i)<br\\s*/?>"), "\n")
+            .replace(Regex("(?i)</(p|div|h[1-6])>"), "\n")
+            .replace(Regex("<[^>]+>"), "")
+        return clean(decodeEntities(text))
+    }
+
+    /**
      * Finds the song on YouTube Music (official audio match) and reads the
      * matched video's captions — so even tracks that did not come from
      * YouTube (iTunes, Audius, local files…) can get timed lyrics.
@@ -630,6 +702,7 @@ object LyricsProviders {
         kuGou,
         megalobiz,
         azLyrics,
+        genius,
         simpMusic,
         youtubeCaptions,
         youtubeMusic,
@@ -670,7 +743,7 @@ object LyricsProviders {
             var best: LyricsResult? = null
             for ((name, raw) in results) {
                 val text = raw ?: continue
-                val parsed = LyricsParser.parse(text)
+                val parsed = sanitize(LyricsParser.parse(text))
                 if (parsed.isEmpty()) continue
                 val candidate = LyricsResult(name, parsed)
                 if (best == null) best = candidate
@@ -689,5 +762,68 @@ object LyricsProviders {
             delay(700)
             raceOnce()
         }
+    }
+
+    /**
+     * Query a single provider by name — for the user's per-song source pick
+     * and for the side-by-side comparison view.
+     */
+    suspend fun forName(context: Context, track: Track, name: String): LyricsResult? =
+        withContext(Dispatchers.IO) {
+            if (name == "Bundled") {
+                val l = track.lyrics ?: return@withContext null
+                return@withContext LyricsResult("Bundled", sanitize(LyricsParser.parse(l)))
+            }
+            val p = ALL.firstOrNull { it.name == name } ?: return@withContext null
+            val raw = withTimeoutOrNull(10_000) {
+                runCatching { p.query(track) }.getOrNull()
+            } ?: return@withContext null
+            val parsed = sanitize(LyricsParser.parse(raw))
+            if (parsed.isEmpty()) null else LyricsResult(name, parsed)
+        }
+
+    /**
+     * Every result every enabled provider has for this song — powers the
+     * side-by-side comparison view. Order = provider order.
+     */
+    suspend fun fetchAll(context: Context, track: Track): List<LyricsResult> =
+        withContext(Dispatchers.IO) {
+            track.lyrics?.let {
+                return@withContext listOf(LyricsResult("Bundled", sanitize(LyricsParser.parse(it))))
+            }
+            val enabled = enabledNames(context)
+            val providers = ALL.filter { it.name in enabled }
+            val results = coroutineScope {
+                providers.map { p ->
+                    async {
+                        p.name to withTimeoutOrNull(10_000) {
+                            runCatching { p.query(track) }.getOrNull()
+                        }
+                    }
+                }.awaitAll()
+            }
+            val out = ArrayList<LyricsResult>()
+            for ((name, raw) in results) {
+                val text = raw ?: continue
+                val parsed = sanitize(LyricsParser.parse(text))
+                if (parsed.isEmpty()) continue
+                out += LyricsResult(name, parsed)
+            }
+            out
+        }
+
+    /**
+     * Sort timed lines and demote absurd timestamps (a source confusing
+     * epoch seconds for ms would otherwise light up nothing or everything).
+     */
+    fun sanitize(lines: List<LyricLine>): List<LyricLine> {
+        val sane = lines.map { l ->
+            if (l.timeMs != Long.MAX_VALUE && (l.timeMs < 0 || l.timeMs > 2 * 60 * 60 * 1000)) {
+                l.copy(timeMs = Long.MAX_VALUE)
+            } else l
+        }
+        val timed = sane.filter { it.timeMs != Long.MAX_VALUE }.sortedBy { it.timeMs }
+        val untimed = sane.filter { it.timeMs == Long.MAX_VALUE }
+        return if (timed.isNotEmpty()) timed + untimed else sane
     }
 }
