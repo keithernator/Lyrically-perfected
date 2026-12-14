@@ -63,7 +63,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -750,14 +749,20 @@ private fun SyncedLyricsBody(
     }
 }
 
+/** One dash of the star's comet trail: dropped where the star flew, fading over ~1 s. */
+private class TrailMark(val x: Float, val y: Float, val born: Long)
+
+/** Trail dashes linger this long before they have fully faded away. */
+private const val TRAIL_LIFE_NS = 1_050_000_000L
+
 /**
  * Karaoke-style active line. Every letter smoothly brightens and gains its
  * glow exactly as the singer reaches it — unsung letters stay dim with no
  * glow at all. Where per-word timings exist the fill lands word by word;
  * otherwise it sweeps evenly across the line's duration. A little star flies
  * smoothly across at the singing point on a gentle wave, leaving a broken
- * (dashed) glowing trail behind it, and its halo, ring and sparks pulse on
- * the beat detected from the playing audio.
+ * glowing trail that forms behind it and slowly fades away like stardust;
+ * its halo, ring and sparks pulse with the lyrics' word onsets.
  */
 @Composable
 private fun KaraokeLine(
@@ -844,9 +849,11 @@ private fun KaraokeLine(
     }
 
     // The star flies smoothly across the line; its pop, halo and sparks
-    // pulse on the beat detected from the playing audio.
+    // pulse with the word onsets of the timed lyrics.
     val beat = BeatBus.beatState.value
     val pulse = remember { Animatable(0f) }
+    // Dashes the star leaves behind — they form, linger, then fade slowly.
+    val trail = remember { ArrayList<TrailMark>() }
     LaunchedEffect(beat) {
         if (beat > 0) {
             pulse.snapTo(1f)
@@ -864,31 +871,34 @@ private fun KaraokeLine(
         Canvas(Modifier.matchParentSize()) {
             val starAlpha =
                 (minOf(p * 10f, 1f) * minOf((1f - p) * 10f, 1f)).coerceIn(0f, 1f)
-            if (starAlpha > 0.01f) {
-                val pv = pulse.value
-                val cx = size.width * p
-                // Gentle undulating flight path, driven by progress (no idle clock).
-                val cy = size.height * 0.44f - 3.5f * sin(p * PI * 5).toFloat() - 5f * pv
+            val pv = pulse.value
+            val cx = size.width * p
+            // Gentle undulating flight path, driven by progress (no idle clock).
+            val cy = size.height * 0.44f - 3.5f * sin(p * PI * 5).toFloat() - 5f * pv
 
-                // Broken (dashed) glowing trail behind the star, shimmering on the beat.
-                val trailStart = maxOf(0f, cx - 130f)
-                if (cx - trailStart > 8f) {
-                    drawLine(
-                        brush = Brush.horizontalGradient(
-                            colors = listOf(
-                                glowColor.copy(alpha = 0f),
-                                glowColor.copy(alpha = (0.65f + 0.35f * pv) * starAlpha),
-                            ),
-                            startX = trailStart,
-                            endX = cx,
-                        ),
-                        start = Offset(trailStart, cy + 1f),
-                        end = Offset(cx, cy + 1f),
-                        strokeWidth = 3.2f,
-                        cap = StrokeCap.Round,
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(9f, 11f)),
-                    )
-                }
+            // The trail is a living broken line, not a rigid strip: the star
+            // drops a glowing dash where it flies (the line forms), and every
+            // dash lingers a beat before slowly fading away like stardust.
+            val now = System.nanoTime()
+            val lastMark = trail.lastOrNull()
+            if (lastMark == null || kotlin.math.abs(lastMark.x - cx) > 11f) {
+                trail.add(TrailMark(cx, cy, now))
+                if (trail.size > 40) trail.removeAt(0)
+            }
+            for (m in trail) {
+                val age = (now - m.born).toFloat() / TRAIL_LIFE_NS
+                if (age >= 1f) continue
+                val fade = (1f - age) * (1f - age)
+                drawLine(
+                    color = glowColor.copy(alpha = (0.55f + 0.30f * pv) * fade),
+                    start = Offset(m.x - 4.5f, m.y + 1f),
+                    end = Offset(m.x + 4.5f, m.y + 1f),
+                    strokeWidth = 3.6f * (0.55f + 0.45f * fade),
+                    cap = StrokeCap.Round,
+                )
+            }
+
+            if (starAlpha > 0.01f) {
 
                 // Beat ring: a soft shockwave ring snaps out on every beat.
                 if (pv > 0.02f) {

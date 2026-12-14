@@ -16,7 +16,8 @@ lock-screen/notification controls, **synced lyrics on every song** (tap the
 song art): the current line glows, scales up and scrolls automatically — and
 the glow **lights each letter smoothly, karaoke-style, as the singer sings
 it** (word-accurate where word timings exist), with a little star that flies
-across the line trailing a broken glowing line — its halo, ring and sparks
+across the line leaving a broken glowing trail that forms behind it and
+slowly fades away like stardust — its halo, ring and sparks
 **pulse on the beat** with the timed lyrics' word onsets. The **Source ▾
 picker** opens a side-by-side comparison of every provider's lyrics for the
 current song: timed sources follow the singer line by line, plain-text ones

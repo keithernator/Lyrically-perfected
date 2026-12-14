@@ -73,11 +73,9 @@ jobs:
           NOTES="$(cat <<EOF
           Native Android app (Kotlin + Jetpack Compose + Media3). Download the APK, allow installs from this source, install.
 
-          **What's new in v0.15.0** — compare lyric sources and pick the one you like:
-          - **Source ▾ picker:** the lyrics panel's source label now opens a side-by-side comparison of every provider's lyrics for the current song. Timed sources follow the singer line by line ("⏱ follows"); plain-text ones are marked "plain text". Tap *Use these lyrics* and your pick is remembered for that song.
-          - **New lyrics provider: Genius** (genius.com) — plain-text fallback like AZLyrics.
-          - **Why lyrics sometimes didn't follow:** when no timed source had the song, the fallback text was plain — now the panel says so and the picker lets you switch to a source that follows. Absurd timestamps are demoted to plain so they can't break the highlight.
-          - Kept: instant tap-to-play, stock audio path, two stream resolvers, error toasts on every failure, the retrying/caching lyrics engine, and the full developer notes.
+          **What's new in v0.15.1** — a softer, living star trail:
+          - **The star's broken trail is no longer a rigid dashed strip.** It now forms behind the star as it flies — each glowing dash is dropped along the flight path, lingers a beat, then slowly fades away like stardust.
+          - Kept: the compare-and-pick lyrics sources, Genius provider, instant tap-to-play, stock audio path, error toasts on every failure, and the full developer notes.
 
           **Important:** streaming or saving media from YouTube outside the official apps violates YouTube's Terms of Service and may implicate copyright depending on your country and what you play. The YouTube integration is provided for the app owner's personal use — you are responsible for how you use it. Likewise, AZLyrics' pages prohibit third-party use; the AZLyrics provider is for the app owner's personal reference only.
 

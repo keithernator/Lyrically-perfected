@@ -596,6 +596,8 @@ private fun AppRoot(
 
                         "news" -> InfoScreen(
                             "News From Developers",
+                            "v0.15.1 — stardust trail\n\n" +
+                                "• The karaoke star’s broken trail is alive now: dashes form behind it as it flies, linger a beat, then slowly fade away — no more rigid strip\n\n" +
                             "v0.15.0 — compare lyric sources\n\n" +
                                 "• The Source ▾ picker compares every provider’s lyrics for the current song side by side — timed sources say “⏱ follows”, plain ones say so too\n" +
                                 "• Tap Use these lyrics and the pick is remembered for that song\n" +
