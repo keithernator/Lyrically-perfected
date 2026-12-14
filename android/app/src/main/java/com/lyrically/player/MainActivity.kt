@@ -79,6 +79,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import coil.compose.AsyncImage
 import com.lyrically.player.data.Accounts
@@ -319,6 +320,20 @@ private fun AppRoot(
             History.record(context, initial.getOrNull(index) ?: t)
             dataVersion++
             sheetOpen = true
+            // Watchdog: if the player ends up idle right after prepare+play
+            // (commands dropped, session gone), say so with its state —
+            // nothing may fail silently anymore.
+            scope.launch {
+                delay(2500)
+                if (c.playbackState == Player.STATE_IDLE || c.playerError != null) {
+                    Toast.makeText(
+                        context,
+                        "Playback didn't start (state=${c.playbackState}, " +
+                            "error=${c.playerError?.errorCodeName})",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+            }
             // Fill the remaining songs' streams in the background so
             // auto-advance works; each resolved song is swapped in place.
             for (i in initial.indices) {
@@ -581,6 +596,10 @@ private fun AppRoot(
 
                         "news" -> InfoScreen(
                             "News From Developers",
+                            "v0.14.1 — nothing fails silently\n\n" +
+                                "• Stock audio path: the custom beat-tap audio sink is gone — the karaoke star now pulses with the word onsets of the timed lyrics\n" +
+                                "• Stream requests use a YouTube-compatible player identity, so the songs get their audio\n" +
+                                "• Every playback failure now shows its exact error code\n\n" +
                             "v0.14.0 — songs really play\n\n" +
                                 "• Full play-chain inspection: playback can no longer be " +
                                 "silently blocked (audio-focus suppression and a stale " +

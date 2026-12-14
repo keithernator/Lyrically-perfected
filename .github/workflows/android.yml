@@ -73,11 +73,11 @@ jobs:
           NOTES="$(cat <<EOF
           Native Android app (Kotlin + Jetpack Compose + Media3). Download the APK, allow installs from this source, install.
 
-          **What's new in v0.14.0** — songs really play, and the app says why when they can't:
-          - **Full play-chain inspection fixed the silent playback failures.** Audio-focus arbitration can no longer freeze a tapped song at 0:00 with no audio (the app decides when its music plays); a tap made while the player is still connecting now waits for the real controller instead of silently dropping; a song whose stream can't be resolved is never queued into a dead 0:00 slot.
-          - **Two independent stream sources:** YouTube playback now has a second resolver (the youtubei player endpoint) backing up the NewPipe extractor — one broken lookup path no longer makes a song unplayable.
-          - **Visible failures:** tapping a song that can't play now shows a short message instead of doing nothing. Dead code from older releases was removed.
-          - Kept: instant tap-to-play, broken songs dropping out of the queue, the retrying/caching lyrics engine, the YouTube Music lyrics provider, the full developer notes, and the whole karaoke/star/beat experience.
+          **What's new in v0.14.1** — the audio path is stock and nothing fails silently:
+          - **Stock media3 audio, end to end.** The custom beat-tap audio sink that wrapped every buffer is gone; the karaoke star now pulses with the word onsets of the timed lyrics. Nothing custom stands between decoded audio and the speaker.
+          - **Stream requests use a YouTube-compatible player identity** (the ANDROID-client stream URLs can reject other user agents with 403s).
+          - **Every failure is visible:** every playback error shows its exact error code in a toast (with unplayable songs dropped from the queue), and a watchdog reports the player's state if starting fails.
+          - Kept: instant tap-to-play, two independent stream resolvers, broken songs dropping out of the queue, the retrying/caching lyrics engine, the YouTube Music lyrics provider, and the full developer notes.
 
           **Important:** streaming or saving media from YouTube outside the official apps violates YouTube's Terms of Service and may implicate copyright depending on your country and what you play. The YouTube integration is provided for the app owner's personal use — you are responsible for how you use it. Likewise, AZLyrics' pages prohibit third-party use; the AZLyrics provider is for the app owner's personal reference only.
 

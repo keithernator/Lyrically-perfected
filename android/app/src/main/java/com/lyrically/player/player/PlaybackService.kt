@@ -1,22 +1,23 @@
 package com.lyrically.player.player
 
-import android.content.Context
+import android.widget.Toast
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
-import androidx.media3.common.audio.AudioProcessor
-import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.audio.AudioSink
-import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 
 /**
- * Background playback service: notification, lock-screen controls,
- * audio focus and noisy-audio handling come from Media3. The audio sink is
- * wrapped with [BeatTapProcessor] so karaoke effects can pulse with the beat.
+ * Background playback service: notification and lock-screen controls come
+ * from Media3. The audio path is STOCK — no custom sinks or processors stand
+ * between decoded audio and the speaker. (The beat-tap sink that used to wrap
+ * every buffer here is gone; the karaoke star pulses from the timed lyrics.)
+ * Every playback failure is reported in a toast: nothing fails silently.
  */
 class PlaybackService : MediaSessionService() {
 
@@ -24,28 +25,32 @@ class PlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
+        // The stream URLs come from YouTube's ANDROID client and can reject
+        // other user agents with 403s — send a matching one on every request.
+        val http = DefaultHttpDataSource.Factory()
+            .setUserAgent("com.google.android.youtube/19.09.37 (Linux; U; Android 11) gzip")
         val player = ExoPlayer.Builder(this)
-            .setRenderersFactory(BeatRenderersFactory(this))
+            .setMediaSourceFactory(
+                DefaultMediaSourceFactory(DefaultDataSource.Factory(this, http))
+            )
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
                     .setUsage(C.USAGE_MEDIA)
                     .build(),
-                // handleAudioFocus = false. With true, a denied/failed focus request
+                // handleAudioFocus = false: with true, a denied/failed focus request
                 // leaves the player "ready but suppressed": the song loads (duration
-                // shows) yet stays frozen at 0:00 with no audio and no error — the
-                // exact bug we chased across v0.11–v0.13. This is a music app; never
-                // let focus arbitration decide whether the tapped song may play.
+                // shows) yet stays frozen at 0:00 with no audio and no error. This is
+                // a music app; never let focus arbitration decide whether the tapped
+                // song may play.
                 /* handleAudioFocus = */ false
             )
-            .setHandleAudioBecomingNoisy(true)
             .build()
-        // Songs that can't play are dropped from the queue automatically.
+        // Songs that can't play are dropped from the queue automatically —
+        // and every failure, drop or not, is now visible.
         player.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
-                // Songs that won't play (dead link, bad file, removed video)
-                // are dropped from the queue and playback continues with the
-                // next song. Transient network hiccups are left alone.
+                val name = error.errorCodeName
                 val permanent = when (error.errorCode) {
                     PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
                     PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND,
@@ -60,10 +65,23 @@ class PlaybackService : MediaSessionService() {
                 val idx = player.currentMediaItemIndex
                 if (permanent && idx in 0 until player.mediaItemCount) {
                     player.removeMediaItems(idx, idx + 1)
+                    Toast.makeText(
+                        applicationContext, "Removed an unplayable song ($name)", Toast.LENGTH_SHORT
+                    ).show()
                     if (player.mediaItemCount > 0) {
                         player.prepare()
                         player.play()
+                    } else {
+                        Toast.makeText(
+                            applicationContext, "Nothing left in the queue", Toast.LENGTH_SHORT
+                        ).show()
                     }
+                } else {
+                    Toast.makeText(
+                        applicationContext,
+                        "Playback problem ($name) — tap play to retry",
+                        Toast.LENGTH_SHORT,
+                    ).show()
                 }
             }
         })
@@ -88,21 +106,4 @@ class PlaybackService : MediaSessionService() {
         mediaSession = null
         super.onDestroy()
     }
-}
-
-/**
- * The stock renderers factory, but the audio sink passes every buffer through
- * [BeatTapProcessor] on its way out — beat detection without touching the
- * audio itself.
- */
-private class BeatRenderersFactory(context: Context) : DefaultRenderersFactory(context) {
-    override fun buildAudioSink(
-        context: Context,
-        enableFloatOutput: Boolean,
-        enableAudioTrackPlaybackParams: Boolean,
-    ): AudioSink = DefaultAudioSink.Builder(context)
-        .setAudioProcessors(arrayOf<AudioProcessor>(BeatTapProcessor()))
-        .setEnableFloatOutput(enableFloatOutput)
-        .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-        .build()
 }

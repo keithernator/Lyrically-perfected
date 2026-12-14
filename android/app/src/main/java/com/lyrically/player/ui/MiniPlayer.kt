@@ -633,15 +633,18 @@ private fun KaraokeLine(
 ) {
     val startMs = line.timeMs
     val pos = posState.value
+    val starts = line.wordStarts
+    // Active word index (-1 before the first word) — also drives the star pulse.
+    var wi = -1
+    if (starts != null && starts.size > 1) {
+        for (j in starts.indices) {
+            if (starts[j] <= pos) wi = j else break
+        }
+    }
     val raw: Float = run {
-        val starts = line.wordStarts
         if (starts != null && starts.size > 1) {
             val words = line.text.split(Regex("\\s+")).filter { it.isNotEmpty() }
             val totalLen = line.text.length.toFloat().coerceAtLeast(1f)
-            var wi = -1
-            for (j in starts.indices) {
-                if (starts[j] <= pos) wi = j else break
-            }
             if (wi < 0 || words.isEmpty()) {
                 0f
             } else {
@@ -658,6 +661,11 @@ private fun KaraokeLine(
             ((pos - startMs).toFloat() /
                 (endMs - startMs).coerceAtLeast(800L).toFloat()).coerceIn(0f, 1f)
         }
+    }
+    // The star pops on each word onset — the words of the song are its beat,
+    // read from the timed lyrics (no audio-thread tap involved).
+    LaunchedEffect(wi) {
+        if (wi >= 0) BeatBus.onBeat()
     }
     // tween keeps the fill gliding between the 250 ms position ticks
     val p by animateFloatAsState(
