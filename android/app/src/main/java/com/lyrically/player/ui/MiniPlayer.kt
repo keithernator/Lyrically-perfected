@@ -452,6 +452,18 @@ private fun SyncedLyrics(track: Track, positionMs: Long) {
         loading = loading,
         activeIdx = activeIdx,
         posState = posState,
+        onPickSource = {
+            // Compare every provider's lyrics for this song side by side
+            // and keep the one you like.
+            compare = true
+            if (candidates.isEmpty() && !comparing) {
+                comparing = true
+                scope.launch {
+                    candidates = LyricsProviders.fetchAll(context, track)
+                    comparing = false
+                }
+            }
+        },
     )
 
     // ---- source comparison: every provider's lyrics, side by side ----
@@ -567,6 +579,7 @@ private fun SyncedLyricsBody(
     loading: Boolean,
     activeIdx: Int,
     posState: State<Long> = remember { mutableStateOf(0L) },
+    onPickSource: () -> Unit = {},
 ) {
     val reduce = LocalReduceMotion.current
     val lines = result?.lines ?: emptyList()
@@ -624,18 +637,7 @@ private fun SyncedLyricsBody(
                     } + " ▾",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.clickable {
-                        // Source picker: compare every provider's lyrics for
-                        // this song side by side and keep the one you like.
-                        compare = true
-                        if (candidates.isEmpty() && !comparing) {
-                            comparing = true
-                            scope.launch {
-                                candidates = LyricsProviders.fetchAll(context, track)
-                                comparing = false
-                            }
-                        }
-                    },
+                    modifier = Modifier.clickable(onClick = onPickSource),
                 )
             }
             Spacer(Modifier.height(10.dp))
