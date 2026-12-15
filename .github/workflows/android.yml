@@ -73,9 +73,11 @@ jobs:
           NOTES="$(cat <<EOF
           Native Android app (Kotlin + Jetpack Compose + Media3). Download the APK, allow installs from this source, install.
 
-          **What's new in v0.15.1** — a softer, living star trail:
-          - **The star's broken trail is no longer a rigid dashed strip.** It now forms behind the star as it flies — each glowing dash is dropped along the flight path, lingers a beat, then slowly fades away like stardust.
-          - Kept: the compare-and-pick lyrics sources, Genius provider, instant tap-to-play, stock audio path, error toasts on every failure, and the full developer notes.
+          **What's new in v0.16.0** — lyrics that follow the words, not estimates:
+          - **Force-align plain lyrics.** When a song's lyrics have no timestamps, Lyrically now maps the text onto the audio's word timings (ElevenLabs Scribe or OpenAI-compatible Whisper — pick in Settings → Lyrics) so the highlight follows the singer exactly. Aligned timings are saved per song, so your credits are spent once.
+          - **Per-song timing offset** (−300…+300 ms) in the lyrics panel — nudge lyrics that run early or late until they lock in.
+          - **OpenAI API key support** (Settings → Integrations) with any compatible base URL (OpenAI, Groq, local). The position tick tightened to ~100 ms.
+          - Kept: the compare-and-pick lyrics sources, the living star trail, instant tap-to-play, stock audio path, error toasts on every failure, and the full developer notes.
 
           **Important:** streaming or saving media from YouTube outside the official apps violates YouTube's Terms of Service and may implicate copyright depending on your country and what you play. The YouTube integration is provided for the app owner's personal use — you are responsible for how you use it. Likewise, AZLyrics' pages prohibit third-party use; the AZLyrics provider is for the app owner's personal reference only.
 

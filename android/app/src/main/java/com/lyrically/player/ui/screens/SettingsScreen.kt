@@ -51,6 +51,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.lyrically.player.BuildConfig
+import com.lyrically.player.data.AlignedLyrics
 import com.lyrically.player.data.Backgrounds
 import com.lyrically.player.data.Cloud
 import com.lyrically.player.data.Settings
@@ -82,6 +84,8 @@ fun SettingsScreen(
     var spId by remember { mutableStateOf(Settings.spotifyClientId(context)) }
     var spSecret by remember { mutableStateOf(Settings.spotifyClientSecret(context)) }
     var elKey by remember { mutableStateOf(Settings.elevenLabsApiKey(context)) }
+    var oaKey by remember { mutableStateOf(Settings.openAiApiKey(context)) }
+    var oaBase by remember { mutableStateOf(Settings.openAiBaseUrl(context)) }
     var secretsVisible by remember { mutableStateOf(false) }
 
     val photoPicker = rememberLauncherForActivityResult(
@@ -248,6 +252,38 @@ fun SettingsScreen(
                     visualTransformation = if (secretsVisible) VisualTransformation.None
                     else PasswordVisualTransformation(),
                 )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = oaKey,
+                    onValueChange = {
+                        oaKey = it
+                        Settings.setOpenAiApiKey(context, it)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("OpenAI API key") },
+                    supportingText = {
+                        Text(
+                            "Optional: word-timed transcription (Whisper) for " +
+                                "lyrics alignment — works with OpenAI or Groq"
+                        )
+                    },
+                    visualTransformation = if (secretsVisible) VisualTransformation.None
+                    else PasswordVisualTransformation(),
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = oaBase,
+                    onValueChange = {
+                        oaBase = it
+                        Settings.setOpenAiBaseUrl(context, it)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("OpenAI base URL") },
+                    placeholder = { Text("https://api.openai.com/v1") },
+                    supportingText = { Text("Any OpenAI-compatible endpoint (Groq, local, …)") },
+                )
                 Spacer(Modifier.height(6.dp))
                 OutlinedButton(onClick = { secretsVisible = !secretsVisible }) {
                     Text(if (secretsVisible) "Hide secrets" else "Show secrets")
@@ -264,6 +300,7 @@ fun SettingsScreen(
             )
             var lang by remember { mutableStateOf(Settings.lyricsLanguage(context)) }
             var translate by remember { mutableStateOf(Settings.translationEnabled(context)) }
+            var align by remember { mutableStateOf(Settings.alignEngine(context)) }
             SettingsCard("Lyrics", "Providers, language and translation") {
                 Row(
                     Modifier
@@ -341,6 +378,54 @@ fun SettingsScreen(
                         },
                     )
                 }
+                HorizontalDivider(Modifier.padding(vertical = 10.dp))
+                Text("Timings for plain lyrics", fontWeight = FontWeight.SemiBold)
+                Text(
+                    "When lyrics have no timestamps, force-align them to the audio " +
+                        "so the highlight follows the words. Costs credits on your " +
+                        "engine account once per song — the result is saved.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(
+                        "" to "Auto", "elevenlabs" to "ElevenLabs",
+                        "whisper" to "Whisper", "off" to "Off",
+                    ).forEach { (code, label) ->
+                        val selected = code == align
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(
+                                    if (selected) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.surfaceVariant
+                                )
+                                .clickable {
+                                    align = code
+                                    Settings.setAlignEngine(context, code)
+                                }
+                                .padding(horizontal = 16.dp, vertical = 9.dp),
+                        ) {
+                            Text(
+                                label,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                OutlinedButton(onClick = {
+                    scope.launch(Dispatchers.IO) { AlignedLyrics.clearAll(context) }
+                }) {
+                    Text("Clear saved timings")
+                }
             }
         }
 
@@ -401,7 +486,7 @@ fun SettingsScreen(
         item(key = "about") {
             SettingsCard("About", null) {
                 Text(
-                    "Lyrically · perfected — v0.2.0\n" +
+                    "Lyrically · perfected — v" + BuildConfig.VERSION_NAME + "\n" +
                         "Bundled music is generated procedurally (no copyright).\n" +
                         "Lyrics provided by LRCLIB.",
                     style = MaterialTheme.typography.bodySmall,

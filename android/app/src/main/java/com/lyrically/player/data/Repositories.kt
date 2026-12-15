@@ -574,15 +574,22 @@ object LyricsRepository {
             runCatching {
                 // The user's per-song source pick wins outright.
                 val pick = LyricPicks.get(context, track.id)
-                (if (pick.isNotBlank()) LyricsProviders.forName(context, track, pick) else null)
+                val base = (if (pick.isNotBlank()) LyricsProviders.forName(context, track, pick) else null)
                     ?: LyricsProviders.forTrack(context, track)
                     ?: run {
-                        // Last resort: transcribe with the user's own
-                        // ElevenLabs key — word-timed lyrics the karaoke
-                        // glow can follow.
-                        val lines = ElevenLabs.transcribe(context, track)
+                        // Last resort: transcribe with the user's own engine
+                        // (ElevenLabs or Whisper) — word-timed lyrics the
+                        // karaoke glow can follow.
+                        val lines = Aligner.transcribeFresh(context, track)
                         if (!lines.isNullOrEmpty()) {
-                            LyricsResult("ElevenLabs", lines)
+                            val engineName = when (Settings.alignEngine(context)) {
+                                "whisper" -> "Whisper"
+                                "elevenlabs" -> "ElevenLabs"
+                                else ->
+                                    if (Settings.elevenLabsApiKey(context).isNotBlank()) "ElevenLabs"
+                                    else "Whisper"
+                            }
+                            LyricsResult(engineName, lines)
                         } else {
                             LyricsResult(
                                 "—",
@@ -590,6 +597,13 @@ object LyricsRepository {
                             )
                         }
                     }
+                // Plain lyrics can't follow the words — force-align their text
+                // to the audio's word timings so the highlight lands on time.
+                if (base.source != "—" && !base.timed) {
+                    Aligner.maybeAlign(context, track, base) ?: base
+                } else {
+                    base
+                }
             }.getOrElse {
                 LyricsResult("—", listOf(LyricLine(Long.MAX_VALUE, "Lyrics not found for this song.")))
             }

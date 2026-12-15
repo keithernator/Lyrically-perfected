@@ -60,15 +60,20 @@ and **YouTube Music** (official-audio match + captions — works for any track
 source). All enabled providers are queried in parallel; the first good
 result wins. LRC and TTML timings are kept so lyrics highlight line by line.
 
-**ElevenLabs transcription (bring your own key)** — paste your own ElevenLabs
-API key in Settings → Transcription. When no provider has lyrics for a song,
-Lyrically can transcribe the song's audio with ElevenLabs' speech-to-text
-(Scribe) into **word-timed lyrics** — and the karaoke glow follows them word
-for word. ⚠️ Transcription uses **your** ElevenLabs credits (per audio
-minute); the audio is sent only to api.elevenlabs.io with your key. The implementations are
-clean-room clients for each service's public API. Settings → Lyrics also offers
-a **default language** with the translation shown underneath each original
-line (MyMemory machine translation, cached on-device).
+**Forced alignment & transcription (bring your own key)** — paste your own
+ElevenLabs or OpenAI-compatible Whisper API key in Settings → Integrations.
+When lyrics have no timestamps, Lyrically **force-aligns** the source's text
+to the audio's word timings (engine picked in Settings → Lyrics: ElevenLabs
+Scribe, Whisper, or off) so the highlight follows the words instead of an
+estimate; when no provider has lyrics at all, the engine transcribes
+**word-timed lyrics** outright. Aligned timings are saved per song, so your
+credits are spent once. A per-song **timing offset** (−300…+300 ms, in the
+lyrics panel) nudges sources whose timestamps run early or late. ⚠️ Alignment
+uses **your** engine credits (per audio minute); the audio is sent only to the
+engine's API with your key. The implementations are clean-room clients for
+each service's public API. Settings → Lyrics also offers a **default
+language** with the translation shown underneath each original line (MyMemory
+machine translation, cached on-device).
 
 **Design** — deep ocean-blue theme (dark navy, cyan, blue, white — light theme
 on white optional), **wave logo** and a splash intro where a cyan wave rushes

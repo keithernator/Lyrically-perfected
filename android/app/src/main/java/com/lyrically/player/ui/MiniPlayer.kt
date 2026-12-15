@@ -82,6 +82,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import com.lyrically.player.data.LyricLine
+import com.lyrically.player.data.LyricOffsets
 import com.lyrically.player.data.LyricPicks
 import com.lyrically.player.data.LyricsRepository
 import com.lyrically.player.data.LyricsResult
@@ -401,6 +402,9 @@ private fun SyncedLyrics(track: Track, positionMs: Long) {
     var result by remember(track.id) { mutableStateOf<LyricsResult?>(null) }
     var subs by remember(track.id) { mutableStateOf<Map<Int, String>>(emptyMap()) }
     var loading by remember(track.id) { mutableStateOf(true) }
+    // Per-song timing offset: shifts the lyric timeline later (+) or earlier
+    // (−) to match sources whose timestamps run slightly off.
+    var offsetMs by remember(track.id) { mutableStateOf(LyricOffsets.get(context, track.id)) }
     // Source comparison: every provider's lyrics for this song, side by side.
     val scope = rememberCoroutineScope()
     var compare by remember(track.id) { mutableStateOf(false) }
@@ -430,11 +434,14 @@ private fun SyncedLyrics(track: Track, positionMs: Long) {
 
     val lines = result?.lines ?: emptyList()
     val timed = result?.timed == true
+    // + offset pushes the lyrics later, − pulls them earlier; both the line
+    // match and the karaoke fill below use this shifted time.
+    val matchMs = positionMs - offsetMs
     val activeIdx = if (timed) {
         var idx = -1
         for (i in lines.indices) {
             val t = lines[i].timeMs
-            if (t <= positionMs) idx = i else break
+            if (t <= matchMs) idx = i else break
         }
         idx
     } else -1
@@ -444,13 +451,18 @@ private fun SyncedLyrics(track: Track, positionMs: Long) {
     // only when the active line or content actually changes. The karaoke
     // fill reads the position through this stable State (only that line
     // re-renders each tick).
-    val posState = rememberUpdatedState(positionMs)
+    val posState = rememberUpdatedState(matchMs)
     SyncedLyricsBody(
         result = result,
         subs = subs,
         loading = loading,
         activeIdx = activeIdx,
         posState = posState,
+        offsetMs = offsetMs,
+        onOffsetChange = {
+            offsetMs = it
+            LyricOffsets.set(context, track.id, it)
+        },
         onPickSource = {
             // Compare every provider's lyrics for this song side by side
             // and keep the one you like.
@@ -578,6 +590,8 @@ private fun SyncedLyricsBody(
     loading: Boolean,
     activeIdx: Int,
     posState: State<Long> = remember { mutableStateOf(0L) },
+    offsetMs: Int = 0,
+    onOffsetChange: (Int) -> Unit = {},
     onPickSource: () -> Unit = {},
 ) {
     val reduce = LocalReduceMotion.current
@@ -638,6 +652,50 @@ private fun SyncedLyricsBody(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.clickable(onClick = onPickSource),
                 )
+            }
+            if (timed && lines.isNotEmpty()) {
+                Row(
+                    Modifier.padding(horizontal = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "Timing offset · + later · − earlier · tap value to reset",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        "−",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = if (offsetMs > -300) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { if (offsetMs > -300) onOffsetChange(offsetMs - 25) }
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                    )
+                    Text(
+                        (if (offsetMs >= 0) "+" else "") + "$offsetMs ms",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onOffsetChange(0) }
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                    )
+                    Text(
+                        "+",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = if (offsetMs < 300) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { if (offsetMs < 300) onOffsetChange(offsetMs + 25) }
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                    )
+                }
             }
             Spacer(Modifier.height(10.dp))
 

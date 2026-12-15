@@ -126,10 +126,12 @@ fun rememberPlayerState(controller: MediaController?): PlayerState {
 
     LaunchedEffect(controller, isPlaying) {
         while (controller != null) {
+            // Re-read the player's position every tick: the highlight can
+            // never drift and always reflects seeks and pauses.
             position = controller.currentPosition.coerceAtLeast(0L)
             if (controller.duration > 0) duration = controller.duration
-            // 250 ms keeps the lyrics line-following tight and smooth
-            delay(if (isPlaying) 250L else 1_500L)
+            // ~100 ms keeps the lyrics line-following tight and smooth
+            delay(if (isPlaying) 100L else 1_500L)
         }
     }
 

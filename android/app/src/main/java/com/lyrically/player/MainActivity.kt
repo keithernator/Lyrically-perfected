@@ -596,6 +596,9 @@ private fun AppRoot(
 
                         "news" -> InfoScreen(
                             "News From Developers",
+                            "v0.16.0 — lyrics that follow the words\n\n" +
+                                "• Plain lyrics get real timings: forced alignment maps the text onto the audio's word timings (ElevenLabs or Whisper) — no more drifting estimates\n" +
+                                "• Per-song timing offset (±300 ms) locks lyrics that run early or late\n\n" +
                             "v0.15.1 — stardust trail\n\n" +
                                 "• The karaoke star’s broken trail is alive now: dashes form behind it as it flies, linger a beat, then slowly fade away — no more rigid strip\n\n" +
                             "v0.15.0 — compare lyric sources\n\n" +

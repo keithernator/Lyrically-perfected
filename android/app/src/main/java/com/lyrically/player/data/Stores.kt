@@ -236,6 +236,72 @@ object LyricPicks {
     }
 }
 
+/**
+ * Per-song timing offset in ms (−300…+300): shifts the whole lyric timeline
+ * later (+) or earlier (−) to match sources whose timestamps are slightly off.
+ */
+object LyricOffsets {
+    private const val KEY = "lyricOffsets"
+
+    fun get(context: Context, trackId: String): Int =
+        readJson(context, KEY).optInt(trackId, 0)
+
+    fun set(context: Context, trackId: String, ms: Int) {
+        val o = readJson(context, KEY)
+        val v = ms.coerceIn(-300, 300)
+        if (v == 0) o.remove(trackId) else o.put(trackId, v)
+        writeJson(context, KEY, o)
+    }
+}
+
+/**
+ * Forced-alignment results cached on disk: track id → the timed lines built
+ * from the audio + the source's plain text. Saved so alignment runs at most
+ * once per song and never re-spends the user's transcription credits.
+ */
+object AlignedLyrics {
+    private const val KEY = "alignedLyrics"
+
+    /** Cached lines for this song, only when they were aligned from [source]. */
+    fun get(context: Context, trackId: String, source: String): List<LyricLine>? {
+        val o = readJson(context, KEY).optJSONObject(trackId) ?: return null
+        if (o.optString("source") != source) return null
+        val arr = o.optJSONArray("lines") ?: return null
+        return buildList {
+            for (i in 0 until arr.length()) {
+                val l = arr.optJSONArray(i) ?: continue
+                val ws = l.optJSONArray(2)
+                add(
+                    LyricLine(
+                        timeMs = l.optLong(0, Long.MAX_VALUE),
+                        text = l.optString(1, ""),
+                        wordStarts = ws?.let { w -> (0 until w.length()).map { w.optLong(it) } },
+                    )
+                )
+            }
+        }.ifEmpty { null }
+    }
+
+    fun set(context: Context, trackId: String, source: String, lines: List<LyricLine>) {
+        val o = readJson(context, KEY)
+        o.put(trackId, JSONObject().apply {
+            put("source", source)
+            put("lines", JSONArray().apply {
+                for (l in lines) {
+                    put(JSONArray().apply {
+                        put(l.timeMs)
+                        put(l.text)
+                        put(l.wordStarts?.let { ws -> JSONArray(ws) } ?: JSONObject.NULL)
+                    })
+                }
+            })
+        })
+        writeJson(context, KEY, o)
+    }
+
+    fun clearAll(context: Context) = writeJson(context, KEY, JSONObject())
+}
+
 object Settings {
     private const val KEY = "settings"
 
@@ -244,6 +310,9 @@ object Settings {
         val spotifyClientId: String = "",
         val spotifyClientSecret: String = "",
         val elevenLabsApiKey: String = "",
+        val openAiApiKey: String = "",
+        val openAiBaseUrl: String = "",
+        val alignEngine: String = "",
         val bgImageFile: String = "",
         val bgOpacity: Float = 0.18f,
         val lyricsProviders: String = "",
@@ -258,6 +327,9 @@ object Settings {
             spotifyClientId = o.optString("spotifyClientId", ""),
             spotifyClientSecret = o.optString("spotifyClientSecret", ""),
             elevenLabsApiKey = o.optString("elevenLabsApiKey", ""),
+            openAiApiKey = o.optString("openAiApiKey", ""),
+            openAiBaseUrl = o.optString("openAiBaseUrl", ""),
+            alignEngine = o.optString("alignEngine", ""),
             bgImageFile = o.optString("bgImageFile", ""),
             bgOpacity = o.optDouble("bgOpacity", 0.18).toFloat(),
             lyricsProviders = o.optString("lyricsProvidersV3", ""),
@@ -271,6 +343,9 @@ object Settings {
         put("spotifyClientId", keys.spotifyClientId)
         put("spotifyClientSecret", keys.spotifyClientSecret)
         put("elevenLabsApiKey", keys.elevenLabsApiKey)
+        put("openAiApiKey", keys.openAiApiKey)
+        put("openAiBaseUrl", keys.openAiBaseUrl)
+        put("alignEngine", keys.alignEngine)
         put("bgImageFile", keys.bgImageFile)
         put("bgOpacity", keys.bgOpacity.toDouble())
         put("lyricsProvidersV3", keys.lyricsProviders)
@@ -282,6 +357,9 @@ object Settings {
     fun spotifyClientId(context: Context): String = load(context).spotifyClientId
     fun spotifyClientSecret(context: Context): String = load(context).spotifyClientSecret
     fun elevenLabsApiKey(context: Context): String = load(context).elevenLabsApiKey
+    fun openAiApiKey(context: Context): String = load(context).openAiApiKey
+    fun openAiBaseUrl(context: Context): String = load(context).openAiBaseUrl
+    fun alignEngine(context: Context): String = load(context).alignEngine
     fun bgImageFile(context: Context): String = load(context).bgImageFile
     fun bgOpacity(context: Context): Float = load(context).bgOpacity
     fun lyricsProviders(context: Context): String = load(context).lyricsProviders
@@ -299,6 +377,15 @@ object Settings {
 
     fun setElevenLabsApiKey(context: Context, v: String) =
         save(context, load(context).copy(elevenLabsApiKey = v.trim()))
+
+    fun setOpenAiApiKey(context: Context, v: String) =
+        save(context, load(context).copy(openAiApiKey = v.trim()))
+
+    fun setOpenAiBaseUrl(context: Context, v: String) =
+        save(context, load(context).copy(openAiBaseUrl = v.trim()))
+
+    fun setAlignEngine(context: Context, v: String) =
+        save(context, load(context).copy(alignEngine = v.trim()))
 
     fun setBgImageFile(context: Context, v: String) =
         save(context, load(context).copy(bgImageFile = v))

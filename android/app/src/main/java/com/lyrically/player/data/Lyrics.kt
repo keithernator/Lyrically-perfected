@@ -12,6 +12,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
 
+/** One transcribed word with its times in ms — the fuel for forced alignment. */
+data class WordTime(val text: String, val startMs: Long, val endMs: Long)
+
 /** One display line of lyrics. [sub] is an optional translation/romanization. */
 data class LyricLine(
     val timeMs: Long,
