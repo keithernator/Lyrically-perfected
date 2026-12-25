@@ -12,6 +12,9 @@ import androidx.compose.ui.graphics.Color
 /** Ambient flag: when true, animations collapse to instant transitions. */
 val LocalReduceMotion = staticCompositionLocalOf { false }
 
+/** Ambient flag: low battery mode — karaoke effects go quiet, ticks slow down. */
+val LocalLowBattery = staticCompositionLocalOf { false }
+
 /** Bright blue/cyan light theme on white. */
 private val LightColors = lightColorScheme(
     primary = Color(0xFF0E7490),        // deep cyan — contrast on white
@@ -48,9 +51,13 @@ private val DarkColors = darkColorScheme(
 fun LyricallyTheme(
     darkTheme: Boolean,
     reduceMotion: Boolean,
+    lowBattery: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    CompositionLocalProvider(LocalReduceMotion provides reduceMotion) {
+    CompositionLocalProvider(
+        LocalReduceMotion provides reduceMotion,
+        LocalLowBattery provides lowBattery,
+    ) {
         MaterialTheme(
             colorScheme = if (darkTheme) DarkColors else LightColors,
             typography = Typography(),

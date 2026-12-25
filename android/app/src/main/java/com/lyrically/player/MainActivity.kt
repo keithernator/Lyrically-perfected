@@ -153,8 +153,11 @@ class MainActivity : ComponentActivity() {
             var reduceMotion by rememberSaveable {
                 mutableStateOf(LyricallyApp.prefs.getBoolean("reduce_motion", false))
             }
+            var lowBattery by rememberSaveable {
+                mutableStateOf(LyricallyApp.prefs.getBoolean("low_battery", false))
+            }
 
-            LyricallyTheme(darkTheme = darkTheme, reduceMotion = reduceMotion) {
+            LyricallyTheme(darkTheme = darkTheme, reduceMotion = reduceMotion, lowBattery = lowBattery) {
                 val context = LocalContext.current
                 var controller by remember { mutableStateOf<MediaController?>(null) }
                 LaunchedEffect(Unit) {
@@ -176,6 +179,7 @@ class MainActivity : ComponentActivity() {
                         controller = controller,
                         darkTheme = darkTheme,
                         reduceMotion = reduceMotion,
+                        lowBattery = lowBattery,
                         onToggleTheme = {
                             darkTheme = !darkTheme
                             LyricallyApp.prefs.edit().putBoolean("dark_theme", darkTheme).apply()
@@ -183,6 +187,11 @@ class MainActivity : ComponentActivity() {
                         onToggleMotion = {
                             reduceMotion = !reduceMotion
                             LyricallyApp.prefs.edit().putBoolean("reduce_motion", reduceMotion).apply()
+                        },
+                        onToggleLowBattery = {
+                            lowBattery = !lowBattery
+                            LyricallyApp.prefs.edit().putBoolean("low_battery", lowBattery).apply()
+                            com.lyrically.player.data.Settings.setLowBattery(context, lowBattery)
                         },
                     )
                 }
@@ -198,8 +207,10 @@ private fun AppRoot(
     controller: MediaController?,
     darkTheme: Boolean,
     reduceMotion: Boolean,
+    lowBattery: Boolean,
     onToggleTheme: () -> Unit,
     onToggleMotion: () -> Unit,
+    onToggleLowBattery: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -569,8 +580,10 @@ private fun AppRoot(
                             listState = subList,
                             darkTheme = darkTheme,
                             reduceMotion = reduceMotion,
+                            lowBattery = lowBattery,
                             onToggleTheme = onToggleTheme,
                             onToggleMotion = onToggleMotion,
+                            onToggleLowBattery = onToggleLowBattery,
                             onBackgroundChanged = { LyricallyApp.bumpSettings() },
                             onOpenLyrics = { nav("lyricsproviders") },
                         )
@@ -596,6 +609,12 @@ private fun AppRoot(
 
                         "news" -> InfoScreen(
                             "News From Developers",
+                            "v0.17.0 — AI help, FreeAI by default\n\n" +
+                                "• AI assistant built in: when no lyrics source has the song, AI now searches them for you — FreeAI by default, with your key built in (add your own endpoint and key in Settings → AI assistant)\n" +
+                                "• Correct lyrics with AI: typos and formatting fixed in place — timings are kept where the lines match, and the correction is saved per song\n" +
+                                "• Check lyrics with AI: does this text really belong to this song? MATCH / MISMATCH / UNSURE with short notes\n" +
+                                "• Search help: misspelled song queries get fixed with one tap in Search\n" +
+                                "• Low battery mode (Settings): the karaoke star, trail and letter glow go quiet and position ticks slow down — lighter on the battery\n\n" +
                             "v0.16.0 — lyrics that follow the words\n\n" +
                                 "• Plain lyrics get real timings: forced alignment maps the text onto the audio's word timings (ElevenLabs or Whisper) — no more drifting estimates\n" +
                                 "• Per-song timing offset (±300 ms) locks lyrics that run early or late\n\n" +

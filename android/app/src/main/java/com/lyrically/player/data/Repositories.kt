@@ -572,31 +572,66 @@ object LyricsRepository {
     private suspend fun fetch(context: android.content.Context, track: Track): LyricsResult =
         withContext(Dispatchers.IO) {
             runCatching {
+                // The user's AI-corrected lyrics (Fix with AI) win outright.
+                AiFixes.get(context, track.id)?.let { fixed ->
+                    if (fixed.lines.isNotEmpty()) return@runCatching fixed
+                }
                 // The user's per-song source pick wins outright.
                 val pick = LyricPicks.get(context, track.id)
-                val base = (if (pick.isNotBlank()) LyricsProviders.forName(context, track, pick) else null)
+                val providers = (if (pick.isNotBlank()) LyricsProviders.forName(context, track, pick) else null)
                     ?: LyricsProviders.forTrack(context, track)
-                    ?: run {
-                        // Last resort: transcribe with the user's own engine
-                        // (ElevenLabs or Whisper) — word-timed lyrics the
-                        // karaoke glow can follow.
-                        val lines = Aligner.transcribeFresh(context, track)
-                        if (!lines.isNullOrEmpty()) {
-                            val engineName = when (Settings.alignEngine(context)) {
-                                "whisper" -> "Whisper"
-                                "elevenlabs" -> "ElevenLabs"
-                                else ->
-                                    if (Settings.elevenLabsApiKey(context).isNotBlank()) "ElevenLabs"
-                                    else "Whisper"
+                // AI search help (default on): when no provider had the song,
+                // ask the AI for the lyric text before spending any credits on
+                // audio transcription. Failures are recorded, never blocking.
+                var aiError: String? = null
+                val found = providers ?: run {
+                    if (Settings.aiLyricsSearch(context) && Ai.available(context)) {
+                        when (val r = Ai.findLyrics(context, track)) {
+                            is Ai.Result.Ok -> {
+                                val parsed = LyricsProviders.sanitize(LyricsParser.parse(r.value))
+                                if (parsed.isEmpty()) {
+                                    aiError = "AI-EMPTY: AI returned no usable lyrics"
+                                    null
+                                } else {
+                                    LyricsResult("AI · " + Ai.label(context), parsed)
+                                }
                             }
-                            LyricsResult(engineName, lines)
-                        } else {
-                            LyricsResult(
-                                "—",
-                                listOf(LyricLine(Long.MAX_VALUE, "Lyrics not found for this song.")),
-                            )
+                            is Ai.Result.Err -> {
+                                aiError = "${r.code}: ${r.message}"
+                                null
+                            }
                         }
+                    } else {
+                        null
                     }
+                }
+                val base = found ?: run {
+                    // Last resort: transcribe with the user's own engine
+                    // (ElevenLabs or Whisper) — word-timed lyrics the
+                    // karaoke glow can follow.
+                    val lines = Aligner.transcribeFresh(context, track)
+                    if (!lines.isNullOrEmpty()) {
+                        val engineName = when (Settings.alignEngine(context)) {
+                            "whisper" -> "Whisper"
+                            "elevenlabs" -> "ElevenLabs"
+                            else ->
+                                if (Settings.elevenLabsApiKey(context).isNotBlank()) "ElevenLabs"
+                                else "Whisper"
+                        }
+                        LyricsResult(engineName, lines)
+                    } else {
+                        LyricsResult(
+                            "—",
+                            listOf(
+                                LyricLine(
+                                    Long.MAX_VALUE,
+                                    "Lyrics not found for this song." +
+                                        (aiError?.let { "\nAI help — $it" } ?: ""),
+                                )
+                            ),
+                        )
+                    }
+                }
                 // Plain lyrics can't follow the words — force-align their text
                 // to the audio's word timings so the highlight lands on time.
                 if (base.source != "—" && !base.timed) {
@@ -608,4 +643,9 @@ object LyricsRepository {
                 LyricsResult("—", listOf(LyricLine(Long.MAX_VALUE, "Lyrics not found for this song.")))
             }
         }
+
+    /** Drop the cached result for a song (after AI corrections or picks change). */
+    fun invalidate(trackId: String) {
+        synchronized(cache) { cache.remove(trackId) }
+    }
 }

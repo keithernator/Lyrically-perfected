@@ -82,6 +82,7 @@ data class PlayerState(
 /** Observes a nullable controller and exposes its state as Compose state. */
 @Composable
 fun rememberPlayerState(controller: MediaController?): PlayerState {
+    val lowPower = com.lyrically.player.ui.LocalLowBattery.current
     var isPlaying by remember { mutableStateOf(false) }
     var currentIndex by remember { mutableStateOf(0) }
     var repeatMode by remember { mutableStateOf(Player.REPEAT_MODE_OFF) }
@@ -124,14 +125,21 @@ fun rememberPlayerState(controller: MediaController?): PlayerState {
         }
     }
 
-    LaunchedEffect(controller, isPlaying) {
+    LaunchedEffect(controller, isPlaying, lowPower) {
         while (controller != null) {
             // Re-read the player's position every tick: the highlight can
             // never drift and always reflects seeks and pauses.
             position = controller.currentPosition.coerceAtLeast(0L)
             if (controller.duration > 0) duration = controller.duration
-            // ~100 ms keeps the lyrics line-following tight and smooth
-            delay(if (isPlaying) 100L else 1_500L)
+            // ~100 ms keeps the lyrics line-following tight and smooth;
+            // low battery mode relaxes it to 250 ms to save power.
+            delay(
+                when {
+                    !isPlaying -> 1_500L
+                    lowPower -> 250L
+                    else -> 100L
+                }
+            )
         }
     }
 

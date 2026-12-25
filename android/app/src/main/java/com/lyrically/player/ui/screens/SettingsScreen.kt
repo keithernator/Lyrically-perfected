@@ -68,8 +68,10 @@ fun SettingsScreen(
     listState: LazyListState,
     darkTheme: Boolean,
     reduceMotion: Boolean,
+    lowBattery: Boolean,
     onToggleTheme: () -> Unit,
     onToggleMotion: () -> Unit,
+    onToggleLowBattery: () -> Unit,
     onBackgroundChanged: () -> Unit,
     onOpenLyrics: () -> Unit,
 ) {
@@ -87,6 +89,12 @@ fun SettingsScreen(
     var oaKey by remember { mutableStateOf(Settings.openAiApiKey(context)) }
     var oaBase by remember { mutableStateOf(Settings.openAiBaseUrl(context)) }
     var secretsVisible by remember { mutableStateOf(false) }
+
+    var aiHelp by remember { mutableStateOf(Settings.aiHelpEnabled(context)) }
+    var aiSearch by remember { mutableStateOf(Settings.aiLyricsSearch(context)) }
+    var aiKey by remember { mutableStateOf(Settings.aiKey(context)) }
+    var aiBase by remember { mutableStateOf(Settings.aiBase(context)) }
+    var aiModel by remember { mutableStateOf(Settings.aiModel(context)) }
 
     val photoPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
@@ -291,6 +299,96 @@ fun SettingsScreen(
             }
         }
 
+        /* ------------- AI assistant ------------- */
+        item(key = "ai") {
+            SettingsCard(
+                "AI assistant",
+                "FreeAI by default — helps find, correct and check lyrics",
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("AI help", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Shows ✨ AI actions in the lyrics panel and search",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = aiHelp,
+                        onCheckedChange = {
+                            aiHelp = it
+                            Settings.setAiHelpEnabled(context, it)
+                        },
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Search lyrics with AI", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "When no lyrics source has the song, ask the AI (default on)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = aiSearch,
+                        onCheckedChange = {
+                            aiSearch = it
+                            Settings.setAiLyricsSearch(context, it)
+                        },
+                    )
+                }
+                HorizontalDivider(Modifier.padding(vertical = 10.dp))
+                OutlinedTextField(
+                    value = aiKey,
+                    onValueChange = {
+                        aiKey = it
+                        Settings.setAiKey(context, it)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("AI API key") },
+                    supportingText = {
+                        Text(
+                            if (BuildConfig.FREEAI_API_KEY.isNotBlank())
+                                "Leave blank to use the built-in FreeAI key (this build has one)"
+                            else
+                                "Leave blank to use the built-in key — this build has none, so add yours",
+                        )
+                    },
+                    visualTransformation = if (secretsVisible) VisualTransformation.None
+                    else PasswordVisualTransformation(),
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = aiBase,
+                    onValueChange = {
+                        aiBase = it
+                        Settings.setAiBase(context, it)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("AI base URL") },
+                    placeholder = { Text("https://www.freeai.com/api/v1") },
+                    supportingText = { Text("Any OpenAI-compatible endpoint") },
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = aiModel,
+                    onValueChange = {
+                        aiModel = it
+                        Settings.setAiModel(context, it)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("AI model") },
+                    placeholder = { Text("auto/coding:free") },
+                    supportingText = { Text("FreeAI's free coding model is the default") },
+                )
+            }
+        }
+
         /* ------------- appearance ------------- */
         item(key = "lyrics") {
             val langOptions = listOf(
@@ -479,6 +577,19 @@ fun SettingsScreen(
                         )
                     }
                     Switch(checked = reduceMotion, onCheckedChange = { onToggleMotion() })
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(AppIcons.Power, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Low battery mode", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Karaoke star, trail and glow go quiet; position ticks slow down",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(checked = lowBattery, onCheckedChange = { onToggleLowBattery() })
                 }
             }
         }

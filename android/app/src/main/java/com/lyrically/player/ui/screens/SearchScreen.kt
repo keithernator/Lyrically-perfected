@@ -88,10 +88,12 @@ fun SearchScreen(
     }
     var backendOpen by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
+    var aiFixing by remember { mutableStateOf(false) }
     val results = SearchStateHolder.results
     val error = SearchStateHolder.error
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val aiAvailable = remember { com.lyrically.player.data.Ai.available(context) }
 
     var recentVersion by remember { mutableStateOf(0) }
     val recent = remember(recentVersion) { com.lyrically.player.data.RecentSearches.list(context) }
@@ -202,12 +204,100 @@ fun SearchScreen(
                         Spacer(Modifier.height(6.dp))
                         OutlinedButton(onClick = onOpenSettings) { Text("Open Settings") }
                     }
+                    if (query.isNotBlank() && aiAvailable) {
+                        Spacer(Modifier.height(6.dp))
+                        OutlinedButton(
+                            onClick = {
+                                aiFixing = true
+                                scope.launch {
+                                    when (val r = com.lyrically.player.data.Ai.fixQuery(context, query)) {
+                                        is com.lyrically.player.data.Ai.Result.Ok -> {
+                                            if (!r.value.equals(query.trim(), ignoreCase = true)) {
+                                                query = r.value
+                                                search()
+                                                android.widget.Toast.makeText(
+                                                    context,
+                                                    "AI search help: \"" + r.value + "\"",
+                                                    android.widget.Toast.LENGTH_SHORT,
+                                                ).show()
+                                            } else {
+                                                android.widget.Toast.makeText(
+                                                    context,
+                                                    "Spelling looks right (AI-OK)",
+                                                    android.widget.Toast.LENGTH_SHORT,
+                                                ).show()
+                                            }
+                                        }
+                                        is com.lyrically.player.data.Ai.Result.Err -> {
+                                            android.widget.Toast.makeText(
+                                                context,
+                                                "AI search help failed — ${r.code}: ${r.message}",
+                                                android.widget.Toast.LENGTH_SHORT,
+                                            ).show()
+                                        }
+                                    }
+                                    aiFixing = false
+                                }
+                            },
+                            enabled = !aiFixing,
+                        ) {
+                            Text(if (aiFixing) "Asking AI…" else "✨ Fix spelling with AI")
+                        }
+                    }
                 }
                 Spacer(Modifier.height(6.dp))
             }
         }
 
         if (results.isEmpty() && !loading && error == null) {
+            // A search that found nothing can still get AI spelling help.
+            if (query.isNotBlank() && SearchStateHolder.query == query.trim() && aiAvailable) {
+                item(key = "ai-fix") {
+                    Row(
+                        Modifier.fillMaxWidth().revealOnEnter(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "No results for \"" + query.trim() + "\"",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                aiFixing = true
+                                scope.launch {
+                                    when (val r = com.lyrically.player.data.Ai.fixQuery(context, query)) {
+                                        is com.lyrically.player.data.Ai.Result.Ok -> {
+                                            if (!r.value.equals(query.trim(), ignoreCase = true)) {
+                                                query = r.value
+                                                search()
+                                            } else {
+                                                android.widget.Toast.makeText(
+                                                    context,
+                                                    "Spelling looks right (AI-OK)",
+                                                    android.widget.Toast.LENGTH_SHORT,
+                                                ).show()
+                                            }
+                                        }
+                                        is com.lyrically.player.data.Ai.Result.Err -> {
+                                            android.widget.Toast.makeText(
+                                                context,
+                                                "AI search help failed — ${r.code}: ${r.message}",
+                                                android.widget.Toast.LENGTH_SHORT,
+                                            ).show()
+                                        }
+                                    }
+                                    aiFixing = false
+                                }
+                            },
+                            enabled = !aiFixing,
+                        ) {
+                            Text(if (aiFixing) "Asking AI…" else "✨ Fix with AI")
+                        }
+                    }
+                }
+            }
             if (recent.isNotEmpty()) {
                 item(key = "recent-head") {
                     Row(

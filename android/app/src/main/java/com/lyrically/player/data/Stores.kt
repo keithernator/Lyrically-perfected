@@ -318,6 +318,12 @@ object Settings {
         val lyricsProviders: String = "",
         val lyricsLanguage: String = "en",
         val translationEnabled: Boolean = true,
+        val aiKey: String = "",
+        val aiBase: String = "",
+        val aiModel: String = "",
+        val aiHelpEnabled: Boolean = true,
+        val aiLyricsSearch: Boolean = true,
+        val lowBattery: Boolean = false,
     )
 
     private fun load(context: Context): Keys {
@@ -335,6 +341,12 @@ object Settings {
             lyricsProviders = o.optString("lyricsProvidersV3", ""),
             lyricsLanguage = o.optString("lyricsLanguage", "en"),
             translationEnabled = o.optBoolean("translationEnabled", true),
+            aiKey = o.optString("aiKey", ""),
+            aiBase = o.optString("aiBase", ""),
+            aiModel = o.optString("aiModel", ""),
+            aiHelpEnabled = o.optBoolean("aiHelpEnabled", true),
+            aiLyricsSearch = o.optBoolean("aiLyricsSearch", true),
+            lowBattery = o.optBoolean("lowBattery", false),
         )
     }
 
@@ -351,6 +363,12 @@ object Settings {
         put("lyricsProvidersV3", keys.lyricsProviders)
         put("lyricsLanguage", keys.lyricsLanguage)
         put("translationEnabled", keys.translationEnabled)
+        put("aiKey", keys.aiKey)
+        put("aiBase", keys.aiBase)
+        put("aiModel", keys.aiModel)
+        put("aiHelpEnabled", keys.aiHelpEnabled)
+        put("aiLyricsSearch", keys.aiLyricsSearch)
+        put("lowBattery", keys.lowBattery)
     })
 
     fun youtubeApiKey(context: Context): String = load(context).youtubeApiKey
@@ -365,6 +383,12 @@ object Settings {
     fun lyricsProviders(context: Context): String = load(context).lyricsProviders
     fun lyricsLanguage(context: Context): String = load(context).lyricsLanguage
     fun translationEnabled(context: Context): Boolean = load(context).translationEnabled
+    fun aiKey(context: Context): String = load(context).aiKey
+    fun aiBase(context: Context): String = load(context).aiBase
+    fun aiModel(context: Context): String = load(context).aiModel
+    fun aiHelpEnabled(context: Context): Boolean = load(context).aiHelpEnabled
+    fun aiLyricsSearch(context: Context): Boolean = load(context).aiLyricsSearch
+    fun lowBattery(context: Context): Boolean = load(context).lowBattery
 
     fun setYoutubeApiKey(context: Context, v: String) =
         save(context, load(context).copy(youtubeApiKey = v.trim()))
@@ -401,6 +425,76 @@ object Settings {
 
     fun setTranslationEnabled(context: Context, v: Boolean) =
         save(context, load(context).copy(translationEnabled = v))
+
+    fun setAiKey(context: Context, v: String) =
+        save(context, load(context).copy(aiKey = v.trim()))
+
+    fun setAiBase(context: Context, v: String) =
+        save(context, load(context).copy(aiBase = v.trim()))
+
+    fun setAiModel(context: Context, v: String) =
+        save(context, load(context).copy(aiModel = v.trim()))
+
+    fun setAiHelpEnabled(context: Context, v: Boolean) =
+        save(context, load(context).copy(aiHelpEnabled = v))
+
+    fun setAiLyricsSearch(context: Context, v: Boolean) =
+        save(context, load(context).copy(aiLyricsSearch = v))
+
+    fun setLowBattery(context: Context, v: Boolean) =
+        save(context, load(context).copy(lowBattery = v))
+}
+
+/**
+ * AI-corrected lyrics per song (track id → the corrected lines, timings
+ * preserved where the correction kept the same line count). Once the user
+ * applies a correction it wins over every provider for that song; picking a
+ * source again in the compare view clears it.
+ */
+object AiFixes {
+    private const val KEY = "aiFixes"
+
+    fun get(context: Context, trackId: String): LyricsResult? {
+        val o = readJson(context, KEY).optJSONObject(trackId) ?: return null
+        val arr = o.optJSONArray("lines") ?: return null
+        val lines = buildList {
+            for (i in 0 until arr.length()) {
+                val l = arr.optJSONArray(i) ?: continue
+                val ws = l.optJSONArray(2)
+                add(
+                    LyricLine(
+                        timeMs = l.optLong(0, Long.MAX_VALUE),
+                        text = l.optString(1, ""),
+                        wordStarts = ws?.let { w -> (0 until w.length()).map { w.optLong(it) } },
+                    )
+                )
+            }
+        }.ifEmpty { null } ?: return null
+        return LyricsResult(o.optString("source", "AI · corrected"), lines)
+    }
+
+    fun set(context: Context, trackId: String, source: String, lines: List<LyricLine>) {
+        val o = readJson(context, KEY)
+        o.put(trackId, JSONObject().apply {
+            put("source", source)
+            put("lines", JSONArray().apply {
+                for (l in lines) {
+                    put(JSONArray().apply {
+                        put(l.timeMs)
+                        put(l.text)
+                        put(l.wordStarts?.let { ws -> JSONArray(ws) } ?: JSONObject.NULL)
+                    })
+                }
+            })
+        })
+        writeJson(context, KEY, o)
+    }
+
+    fun clear(context: Context, trackId: String) {
+        val o = readJson(context, KEY)
+        o.remove(trackId)
+        writeJson(context, KEY, o)
+    }
 }
 
 /* --------------------------------------------------- recent searches */

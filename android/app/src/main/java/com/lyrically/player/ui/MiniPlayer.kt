@@ -33,6 +33,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -81,9 +83,14 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
+import android.widget.Toast
+import com.lyrically.player.data.Ai
+import com.lyrically.player.data.AiFixes
+import com.lyrically.player.data.Aligner
 import com.lyrically.player.data.LyricLine
 import com.lyrically.player.data.LyricOffsets
 import com.lyrically.player.data.LyricPicks
+import com.lyrically.player.data.LyricsParser
 import com.lyrically.player.data.LyricsRepository
 import com.lyrically.player.data.LyricsResult
 import com.lyrically.player.data.LyricsProviders
@@ -411,6 +418,100 @@ private fun SyncedLyrics(track: Track, positionMs: Long) {
     var comparing by remember(track.id) { mutableStateOf(false) }
     var candidates by remember(track.id) { mutableStateOf<List<LyricsResult>>(emptyList()) }
 
+    // AI assistance (FreeAI by default): find / correct / check lyrics.
+    var aiTask by remember(track.id) { mutableStateOf("") }   // "" when idle
+    var aiVerdict by remember(track.id) { mutableStateOf<Ai.Verdict?>(null) }
+    var aiFixText by remember(track.id) { mutableStateOf<String?>(null) }
+
+    fun toast(msg: String) {
+        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+    }
+
+    fun aiSearchLyrics() {
+        if (!Ai.available(context)) {
+            toast("AI help needs a key — Settings → AI assistant (AI-KEY)")
+            return
+        }
+        aiTask = "Searching with AI…"
+        scope.launch {
+            when (val r = Ai.findLyrics(context, track)) {
+                is Ai.Result.Ok -> {
+                    val parsed = LyricsProviders.sanitize(LyricsParser.parse(r.value))
+                    if (parsed.isEmpty()) {
+                        toast("AI returned nothing usable (AI-EMPTY)")
+                    } else {
+                        val found = LyricsResult("AI · " + Ai.label(context), parsed)
+                        result = Aligner.maybeAlign(context, track, found) ?: found
+                        LyricsRepository.invalidate(track.id)
+                        toast("Lyrics found by " + Ai.label(context) + " ✓")
+                    }
+                }
+                is Ai.Result.Err -> toast("AI search failed — ${r.code}: ${r.message}")
+            }
+            aiTask = ""
+        }
+    }
+
+    fun aiCorrectLyrics() {
+        val cur = result ?: return
+        if (cur.source == "—" || cur.lines.isEmpty()) return
+        if (!Ai.available(context)) {
+            toast("AI help needs a key — Settings → AI assistant (AI-KEY)")
+            return
+        }
+        aiTask = "Correcting with AI…"
+        scope.launch {
+            when (val r = Ai.correctLyrics(context, track, cur.plain())) {
+                is Ai.Result.Ok -> aiFixText = r.value
+                is Ai.Result.Err -> toast("AI correction failed — ${r.code}: ${r.message}")
+            }
+            aiTask = ""
+        }
+    }
+
+    fun applyAiFix() {
+        val cur = result ?: return
+        val corrected = aiFixText ?: return
+        aiFixText = null
+        val correctedLines = LyricsParser.parse(corrected)
+        if (correctedLines.isEmpty()) {
+            toast("AI returned nothing usable (AI-EMPTY)")
+            return
+        }
+        val newSource = if (cur.source.contains("AI corrected")) cur.source
+        else cur.source + " · AI corrected"
+        val out = if (cur.timed && correctedLines.size == cur.lines.size) {
+            // Keep the timings, swap in the corrected words.
+            cur.lines.mapIndexed { i, l ->
+                val t = correctedLines[i].text
+                l.copy(text = t, wordStarts = if (t == l.text) l.wordStarts else null)
+            }
+        } else {
+            LyricsProviders.sanitize(correctedLines)
+        }
+        AiFixes.set(context, track.id, newSource, out)
+        result = LyricsResult(newSource, out)
+        LyricsRepository.invalidate(track.id)
+        toast("Lyrics corrected by " + Ai.label(context) + " ✓")
+    }
+
+    fun aiCheckLyrics() {
+        val cur = result ?: return
+        if (cur.source == "—" || cur.lines.isEmpty()) return
+        if (!Ai.available(context)) {
+            toast("AI help needs a key — Settings → AI assistant (AI-KEY)")
+            return
+        }
+        aiTask = "Checking with AI…"
+        scope.launch {
+            when (val r = Ai.checkLyrics(context, track, cur.plain())) {
+                is Ai.Result.Ok -> aiVerdict = r.value
+                is Ai.Result.Err -> toast("AI check failed — ${r.code}: ${r.message}")
+            }
+            aiTask = ""
+        }
+    }
+
     LaunchedEffect(track.id) {
         loading = true
         result = LyricsRepository.forTrack(context, track)
@@ -475,6 +576,11 @@ private fun SyncedLyrics(track: Track, positionMs: Long) {
                 }
             }
         },
+        aiAvailable = remember(track.id) { Ai.available(context) },
+        aiTask = aiTask,
+        onAiSearch = ::aiSearchLyrics,
+        onAiFix = ::aiCorrectLyrics,
+        onAiCheck = ::aiCheckLyrics,
     )
 
     // ---- source comparison: every provider's lyrics, side by side ----
@@ -543,6 +649,8 @@ private fun SyncedLyrics(track: Track, positionMs: Long) {
                                     OutlinedButton(
                                         onClick = {
                                             LyricPicks.set(context, track.id, c.source)
+                                            // Picking a source replaces any saved AI correction.
+                                            AiFixes.clear(context, track.id)
                                             result = c
                                             compare = false
                                         },
@@ -581,6 +689,99 @@ private fun SyncedLyrics(track: Track, positionMs: Long) {
             }
         }
     }
+
+    // ---- AI check verdict: does this text belong to this song? ----
+    aiVerdict?.let { v ->
+        Dialog(onDismissRequest = { aiVerdict = null }) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface,
+            ) {
+                Column(Modifier.padding(18.dp)) {
+                    Text(
+                        "AI lyric check — " + Ai.label(context),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    val (icon, verdictTitle) = when (v.match) {
+                        "MATCH" -> "✓" to "These look like the right lyrics"
+                        "MISMATCH" -> "✗" to "These may belong to a different song"
+                        else -> "?" to "The AI isn't sure"
+                    }
+                    Text(
+                        "$icon  $verdictTitle",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (v.match == "MATCH") MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.error,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        v.notes,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedButton(onClick = {
+                            aiVerdict = null
+                            aiCorrectLyrics()
+                        }) { Text("Correct with AI") }
+                        OutlinedButton(onClick = { aiVerdict = null }) { Text("Close") }
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- AI correction preview: apply or discard ----
+    aiFixText?.let { fixed ->
+        Dialog(onDismissRequest = { aiFixText = null }) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 560.dp),
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    Text(
+                        "AI correction — " + Ai.label(context),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Check the text, then apply it. Timings are kept where the lines match.",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Column(
+                        Modifier
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        for (line in LyricsParser.parse(fixed)) {
+                            if (line.text.isBlank()) continue
+                            Text(
+                                line.text,
+                                style = MaterialTheme.typography.bodyMedium,
+                                lineHeight = 22.sp,
+                            )
+                            Spacer(Modifier.height(6.dp))
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedButton(onClick = { applyAiFix() }) { Text("Use corrected lyrics") }
+                        OutlinedButton(onClick = { aiFixText = null }) { Text("Cancel") }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -593,8 +794,14 @@ private fun SyncedLyricsBody(
     offsetMs: Int = 0,
     onOffsetChange: (Int) -> Unit = {},
     onPickSource: () -> Unit = {},
+    aiAvailable: Boolean = false,
+    aiTask: String = "",
+    onAiSearch: () -> Unit = {},
+    onAiFix: () -> Unit = {},
+    onAiCheck: () -> Unit = {},
 ) {
     val reduce = LocalReduceMotion.current
+    val lowPower = LocalLowBattery.current
     val lines = result?.lines ?: emptyList()
     val timed = result?.timed == true
 
@@ -652,6 +859,54 @@ private fun SyncedLyricsBody(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.clickable(onClick = onPickSource),
                 )
+                if (aiAvailable) {
+                    var aiMenu by remember { mutableStateOf(false) }
+                    Box {
+                        TextButton(onClick = { aiMenu = true }) { Text("✨ AI") }
+                        DropdownMenu(expanded = aiMenu, onDismissRequest = { aiMenu = false }) {
+                            val haveLyrics = res != null && res.source != "—" && res.lines.isNotEmpty()
+                            if (!haveLyrics && !loading) {
+                                DropdownMenuItem(
+                                    text = { Text("Find lyrics with AI") },
+                                    onClick = {
+                                        aiMenu = false
+                                        onAiSearch()
+                                    },
+                                )
+                            }
+                            if (haveLyrics) {
+                                DropdownMenuItem(
+                                    text = { Text("Correct lyrics with AI") },
+                                    onClick = {
+                                        aiMenu = false
+                                        onAiFix()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Check these lyrics") },
+                                    onClick = {
+                                        aiMenu = false
+                                        onAiCheck()
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            if (aiTask.isNotBlank()) {
+                Row(
+                    Modifier.padding(horizontal = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        aiTask,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
             }
             if (timed && lines.isNotEmpty()) {
                 Row(
@@ -722,7 +977,7 @@ private fun SyncedLyricsBody(
                         itemsIndexed(lines) { i, line ->
                             val active = i == activeIdx
                             val scale by animateFloatAsState(
-                                targetValue = if (active && !reduce) 1.09f else 1f,
+                                targetValue = if (active && !reduce && !lowPower) 1.09f else 1f,
                                 animationSpec = spring(dampingRatio = 0.65f, stiffness = 260f),
                                 label = "lyricScale",
                             )
@@ -747,7 +1002,7 @@ private fun SyncedLyricsBody(
                                         this.alpha = alpha
                                     }
                             ) {
-                                if (active && timed && !reduce) {
+                                if (active && timed && !reduce && !lowPower) {
                                     KaraokeLine(
                                         line = line,
                                         endMs = lines.drop(i + 1).firstNotNullOfOrNull { it.timeMs }
@@ -762,7 +1017,7 @@ private fun SyncedLyricsBody(
                                         fontWeight = if (active) FontWeight.ExtraBold else FontWeight.Medium,
                                         lineHeight = if (active) 30.sp else 25.sp,
                                         color = mainColor,
-                                        style = if (active && !reduce) {
+                                        style = if (active && !reduce && !lowPower) {
                                             TextStyle(
                                                 shadow = Shadow(
                                                     color = accent.copy(alpha = 0.85f),

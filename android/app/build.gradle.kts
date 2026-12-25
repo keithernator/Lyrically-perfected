@@ -12,8 +12,16 @@ android {
         applicationId = "com.lyrically.player"
         minSdk = 24
         targetSdk = 35
-        versionCode = 20
-        versionName = "0.16.0"
+        versionCode = 21
+        versionName = "0.17.0"
+
+        // Built-in FreeAI key for the AI assistant (Settings → AI assistant).
+        // CI injects it from the encrypted FREEAI_API_KEY repository secret so
+        // the key never appears in this repository's source. Characters are
+        // filtered so the value can never break the generated Kotlin literal.
+        val freeAiKey = (System.getenv("FREEAI_API_KEY") ?: "")
+            .filter { it.isLetterOrDigit() || it == '_' || it == '-' }
+        buildConfigField("String", "FREEAI_API_KEY", "\"$freeAiKey\"")
     }
 
     // Release signing: uses a real keystore when CI provides one
