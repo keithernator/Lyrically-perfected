@@ -90,6 +90,13 @@ jobs:
           NOTES="$(cat <<EOF
           Native Android app (Kotlin + Jetpack Compose + Media3). Download the APK, allow installs from this source, install.
 
+          **What's new in v0.18.0** — your AI, one drag away:
+          - **Floating ✨ AI bubble.** A round AI button now floats over every screen — drag it anywhere you like and it remembers its position. Tap it to open a chat with the built-in AI (FreeAI by default; your own endpoint/key/model in Settings → AI assistant).
+          - **The AI uses tools to fix lyrics.** Tell the chat "the lyrics don't follow" or "don't glow" (or tap **Fix with AI tools** under plain lyrics / in the ✨ AI menu) and the assistant does the work itself: it inspects the song's lyrics, searches every provider for a timed source, force-aligns or transcribes them against the audio, or writes them from knowledge, and can nudge the ±300 ms timing offset — each step appears in the chat as a 🔧 note. Works with native tool calling when the endpoint supports it, with an automatic text-protocol fallback when it doesn't.
+          - Kept: everything from v0.17.0 (AI find/correct/check lyrics, ✨ Fix spelling, low battery mode).
+
+          **In v0.17.0:** built-in FreeAI assistant (find / correct / check lyrics, search spell-fix) and low battery mode.
+
           **What's new in v0.17.0** — AI help, FreeAI by default:
           - **AI assistant built in.** When no lyrics source has the song, AI now searches the lyrics for you — FreeAI by default (the key is built into this build; add your own endpoint, key and model in Settings → AI assistant). The ✨ AI menu in the lyrics panel can also **correct lyrics** (typos and formatting fixed in place — timings kept where lines match, saved per song) and **check them** (MATCH / MISMATCH / UNSURE with short notes).
           - **Search help.** Misspelled song queries get fixed with one tap in Search (✨ Fix spelling with AI).

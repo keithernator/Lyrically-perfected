@@ -50,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -90,6 +91,7 @@ import com.lyrically.player.data.Aligner
 import com.lyrically.player.data.LyricLine
 import com.lyrically.player.data.LyricOffsets
 import com.lyrically.player.data.LyricPicks
+import com.lyrically.player.data.LyricsHub
 import com.lyrically.player.data.LyricsParser
 import com.lyrically.player.data.LyricsRepository
 import com.lyrically.player.data.LyricsResult
@@ -512,6 +514,31 @@ private fun SyncedLyrics(track: Track, positionMs: Long) {
         }
     }
 
+    /** Ask the AI chat (bubble) to fix lyrics that don't follow or glow. */
+    fun fixTimingWithAi() {
+        LyricsHub.chatRequest.value =
+            "The lyrics for \"" + track.title + "\" don't follow or glow. Use your tools to fix it."
+    }
+
+    // Publish what the panel shows to the AI chat's tools (AiTools.kt) and
+    // install live apply-hooks while the panel is on screen.
+    DisposableEffect(track.id) {
+        LyricsHub.panelOpen.value = true
+        LyricsHub.applyResult = { r -> result = r }
+        LyricsHub.applyOffset = { v -> offsetMs = v }
+        onDispose {
+            LyricsHub.panelOpen.value = false
+            LyricsHub.applyResult = null
+            LyricsHub.applyOffset = null
+            LyricsHub.result.value = null
+        }
+    }
+    LaunchedEffect(track.id, result, offsetMs) {
+        LyricsHub.track.value = track
+        LyricsHub.result.value = result
+        LyricsHub.offsetMs.value = offsetMs
+    }
+
     LaunchedEffect(track.id) {
         loading = true
         result = LyricsRepository.forTrack(context, track)
@@ -581,6 +608,7 @@ private fun SyncedLyrics(track: Track, positionMs: Long) {
         onAiSearch = ::aiSearchLyrics,
         onAiFix = ::aiCorrectLyrics,
         onAiCheck = ::aiCheckLyrics,
+        onAiFixTiming = ::fixTimingWithAi,
     )
 
     // ---- source comparison: every provider's lyrics, side by side ----
@@ -799,6 +827,7 @@ private fun SyncedLyricsBody(
     onAiSearch: () -> Unit = {},
     onAiFix: () -> Unit = {},
     onAiCheck: () -> Unit = {},
+    onAiFixTiming: () -> Unit = {},
 ) {
     val reduce = LocalReduceMotion.current
     val lowPower = LocalLowBattery.current
@@ -865,6 +894,13 @@ private fun SyncedLyricsBody(
                         TextButton(onClick = { aiMenu = true }) { Text("✨ AI") }
                         DropdownMenu(expanded = aiMenu, onDismissRequest = { aiMenu = false }) {
                             val haveLyrics = res != null && res.source != "—" && res.lines.isNotEmpty()
+                            DropdownMenuItem(
+                                text = { Text("Make lyrics follow (AI tools)") },
+                                onClick = {
+                                    aiMenu = false
+                                    onAiFixTiming()
+                                },
+                            )
                             if (!haveLyrics && !loading) {
                                 DropdownMenuItem(
                                     text = { Text("Find lyrics with AI") },
@@ -892,6 +928,32 @@ private fun SyncedLyricsBody(
                             }
                         }
                     }
+                }
+            }
+            val resNow = result
+            if (!loading && resNow != null && resNow.source != "—" && !resNow.timed && lines.isNotEmpty()) {
+                // Plain lyrics can't follow or glow — offer to let the AI fix it.
+                Row(
+                    Modifier
+                        .padding(horizontal = 18.dp, vertical = 2.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.14f))
+                        .clickable(onClick = onAiFixTiming)
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "These lyrics don't follow the song",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        "Fix with AI tools",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
                 }
             }
             if (aiTask.isNotBlank()) {

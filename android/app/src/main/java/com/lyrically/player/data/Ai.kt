@@ -136,8 +136,23 @@ object Ai {
 
     /* ------------------------------------------------- chat completion */
 
-    /** One non-streaming chat completion; the assistant text or a coded error. */
-    suspend fun chat(context: Context, system: String, user: String, maxTokens: Int): Result<String> =
+    /** One native tool call requested by the model. */
+    data class ToolCall(val id: String, val name: String, val args: String)
+
+    /** A full completion: the assistant text and any tool calls it requested. */
+    data class Completion(val content: String, val toolCalls: List<ToolCall>)
+
+    /**
+     * Full chat completion over an OpenAI-compatible endpoint, with optional
+     * native tool calling. The assistant message (content + tool_calls) or a
+     * coded error — callers decide whether to retry without tools.
+     */
+    suspend fun complete(
+        context: Context,
+        messages: JSONArray,
+        tools: JSONArray?,
+        maxTokens: Int = 800,
+    ): Result<Completion> =
         withContext(Dispatchers.IO) {
             val k = key(context)
             if (k.isBlank()) {
@@ -145,10 +160,8 @@ object Ai {
             }
             val body = JSONObject().apply {
                 put("model", model(context))
-                put("messages", JSONArray().apply {
-                    put(JSONObject().apply { put("role", "system"); put("content", system) })
-                    put(JSONObject().apply { put("role", "user"); put("content", user) })
-                })
+                put("messages", messages)
+                if (tools != null) put("tools", tools)
                 put("max_tokens", maxTokens)
                 put("stream", false)
             }
@@ -174,15 +187,21 @@ object Ai {
                             msg.ifBlank { "AI request failed (HTTP $code)" },
                         )
                     }
-                    val content = runCatching {
+                    val message = runCatching {
                         JSONObject(text).optJSONArray("choices")?.optJSONObject(0)
-                            ?.optJSONObject("message")?.optString("content", "")
-                    }.getOrNull().orEmpty().trim()
-                    if (content.isBlank()) {
-                        Result.Err("AI-EMPTY", "AI returned an empty answer")
-                    } else {
-                        Result.Ok(content)
-                    }
+                            ?.optJSONObject("message")
+                    }.getOrNull()
+                        ?: return@withContext Result.Err("AI-PARSE", "AI answer had no message")
+                    // Android's org.json turns a JSON null content into the
+                    // literal string "null" — models do send null content
+                    // alongside tool_calls, so treat it as blank.
+                    val rawContent = message.optString("content", "").trim()
+                    Result.Ok(
+                        Completion(
+                            content = if (rawContent.equals("null", ignoreCase = true)) "" else rawContent,
+                            toolCalls = extractToolCalls(message),
+                        )
+                    )
                 } finally {
                     conn.disconnect()
                 }
@@ -190,6 +209,34 @@ object Ai {
                 Result.Err("AI-NET", "Couldn't reach the AI service — check your connection")
             }
         }
+
+    /** One non-streaming chat completion; the assistant text or a coded error. */
+    suspend fun chat(context: Context, system: String, user: String, maxTokens: Int): Result<String> {
+        val msgs = JSONArray().apply {
+            put(JSONObject().apply { put("role", "system"); put("content", system) })
+            put(JSONObject().apply { put("role", "user"); put("content", user) })
+        }
+        return when (val r = complete(context, msgs, null, maxTokens)) {
+            is Result.Err -> r
+            is Result.Ok ->
+                if (r.value.content.isBlank()) Result.Err("AI-EMPTY", "AI returned an empty answer")
+                else Result.Ok(r.value.content)
+        }
+    }
+
+    /** Native `tool_calls` out of an assistant message (OpenAI format). */
+    internal fun extractToolCalls(message: JSONObject): List<ToolCall> {
+        val arr = message.optJSONArray("tool_calls") ?: return emptyList()
+        val out = ArrayList<ToolCall>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val fn = o.optJSONObject("function") ?: continue
+            val name = fn.optString("name", "").trim()
+            if (name.isBlank()) continue
+            out += ToolCall(o.optString("id", "call_$i"), name, fn.optString("arguments", "{}"))
+        }
+        return out
+    }
 
     /* ------------------------------------------------- pure helpers (tested) */
 

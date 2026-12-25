@@ -83,6 +83,8 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import coil.compose.AsyncImage
 import com.lyrically.player.data.Accounts
+import com.lyrically.player.data.Ai
+import com.lyrically.player.data.AiChat
 import com.lyrically.player.data.Backgrounds
 import com.lyrically.player.data.Cloud
 import com.lyrically.player.data.Downloader
@@ -90,6 +92,7 @@ import com.lyrically.player.data.History
 import com.lyrically.player.data.HistoryEntry
 import com.lyrically.player.data.Library
 import com.lyrically.player.data.LocalMedia
+import com.lyrically.player.data.LyricsHub
 import com.lyrically.player.data.LyricsProviders
 import com.lyrically.player.data.Playlist
 import com.lyrically.player.data.Playlists
@@ -103,6 +106,8 @@ import com.lyrically.player.player.buildController
 import com.lyrically.player.player.mediaItemOf
 import com.lyrically.player.player.playTracks
 import com.lyrically.player.player.rememberPlayerState
+import com.lyrically.player.ui.AiBubble
+import com.lyrically.player.ui.AiChatSheet
 import com.lyrically.player.ui.AppIcons
 import com.lyrically.player.ui.Artwork
 import com.lyrically.player.ui.Avatar
@@ -284,6 +289,26 @@ private fun AppRoot(
     val current = queue.getOrNull(playerState.currentIndex)
     var sheetOpen by rememberSaveable { mutableStateOf(false) }
     var addToPlaylistTrack by remember { mutableStateOf<Track?>(null) }
+
+    /* ---------- floating AI chat (bubble) ---------- */
+    var aiChatOpen by rememberSaveable { mutableStateOf(false) }
+    // Keep the AI's tools pointed at whatever song is playing.
+    LaunchedEffect(current?.id) { LyricsHub.track.value = current }
+    // "Fix with AI tools" anywhere in the app opens the chat and sends this.
+    val aiChatRequest by LyricsHub.chatRequest.collectAsStateWithLifecycle()
+    LaunchedEffect(aiChatRequest) {
+        val req = aiChatRequest
+        if (!req.isNullOrBlank()) {
+            aiChatOpen = true
+            LyricsHub.chatRequest.value = null
+            if (!AiChat.busy.value) {
+                val r = AiChat.send(context, req)
+                if (r is Ai.Result.Err) {
+                    Toast.makeText(context, "AI chat — ${r.code}: ${r.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
 
     /* track actions sheet (long-press / •••) + Go-to navigation */
     var actionsTrack by remember { mutableStateOf<Track?>(null) }
@@ -609,6 +634,10 @@ private fun AppRoot(
 
                         "news" -> InfoScreen(
                             "News From Developers",
+                            "v0.18.0 — your AI, one drag away\n\n" +
+                                "• The ✨ bubble floats over every screen — drag it anywhere you like and it remembers its spot\n" +
+                                "• Tap the bubble to chat with the built-in AI about anything, including your music\n" +
+                                "• The AI now uses tools: when lyrics don't follow the song or don't glow, tell it in the chat (or tap Fix with AI tools under plain lyrics) and it inspects the song, finds a timed source, force-aligns or re-times the lyrics itself — every step it took shows in the chat\n\n" +
                             "v0.17.0 — AI help, FreeAI by default\n\n" +
                                 "• AI assistant built in: when no lyrics source has the song, AI now searches them for you — FreeAI by default, with your key built in (add your own endpoint and key in Settings → AI assistant)\n" +
                                 "• Correct lyrics with AI: typos and formatting fixed in place — timings are kept where the lines match, and the correction is saved per song\n" +
@@ -791,6 +820,11 @@ private fun AppRoot(
                 }
             }
         }
+
+        /* ---------- draggable floating AI bubble (over every screen) ---------- */
+        if (!showIntro && !menuOpen) {
+            AiBubble(onClick = { aiChatOpen = true })
+        }
     }
     }
 
@@ -878,6 +912,11 @@ private fun AppRoot(
 
     detailsTrack?.let { t ->
         DetailsDialog(track = t, onDismiss = { detailsTrack = null })
+    }
+
+    /* ---------- AI chat sheet (from the ✨ bubble) ---------- */
+    if (aiChatOpen) {
+        AiChatSheet(onDismiss = { aiChatOpen = false })
     }
 
     /* ---------- add-to-playlist dialog ---------- */
