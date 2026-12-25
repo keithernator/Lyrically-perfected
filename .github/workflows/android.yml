@@ -33,6 +33,19 @@ jobs:
           FREEAI_API_KEY: ${{ secrets.FREEAI_API_KEY }}
         run: gradle --no-daemon assembleDebug
 
+      - name: Report AI key injection (never prints the key)
+        run: |
+          set -eux
+          BC="android/app/build/generated/source/buildConfig/debug/com/lyrically/player/BuildConfig.java"
+          if [ ! -f "$BC" ]; then
+            echo "::error::BuildConfig.java not generated"; exit 1
+          fi
+          if grep -q 'FREEAI_API_KEY = "";' "$BC"; then
+            echo "::warning::FREEAI_API_KEY secret is MISSING — this APK has no built-in AI key"
+          else
+            echo "FreeAI key injection: PRESENT (value not shown)"
+          fi
+
       - name: Package APK
         run: |
           set -eux
