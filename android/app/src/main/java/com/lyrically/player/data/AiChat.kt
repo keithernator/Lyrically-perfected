@@ -151,6 +151,8 @@ object AiChat {
                     }
                 }
             }
+            @Suppress("UNREACHABLE_CODE")
+            error("unreachable: the tool loop always returns")
         } finally {
             busy.value = false
         }
