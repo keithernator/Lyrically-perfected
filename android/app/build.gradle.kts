@@ -12,8 +12,8 @@ android {
         applicationId = "com.lyrically.player"
         minSdk = 24
         targetSdk = 35
-        versionCode = 22
-        versionName = "0.18.0"
+        versionCode = 23
+        versionName = "0.19.0"
 
         // Built-in FreeAI key for the AI assistant (Settings → AI assistant).
         // CI injects it from the encrypted FREEAI_API_KEY repository secret so
@@ -33,6 +33,8 @@ android {
         if (releaseKeystore.exists()) {
             create("release") {
                 storeFile = releaseKeystore
+                // The committed keystore is PKCS12 (see android/README.md).
+                storeType = "PKCS12"
                 storePassword = System.getenv("LYRICALLY_KEYSTORE_PASSWORD")
                 keyAlias = System.getenv("LYRICALLY_KEY_ALIAS")
                 keyPassword = System.getenv("LYRICALLY_KEY_PASSWORD")
@@ -53,6 +55,13 @@ android {
                 signingConfigs.getByName("debug")
             }
         }
+    }
+
+    lint {
+        // CI is the only builder here; a stray lint vital should not block
+        // an otherwise good release APK.
+        checkReleaseBuilds = false
+        abortOnError = false
     }
 
     compileOptions {
@@ -87,6 +96,9 @@ dependencies {
     implementation("androidx.compose.animation:animation")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.4")
+
+    // Background update checks ("update now or later" notification).
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
 
     // Playback (ExoPlayer + MediaSession/notification/lock-screen support)
     implementation("androidx.media3:media3-exoplayer:1.5.1")

@@ -6,8 +6,22 @@ A native music player for Android, built with Kotlin, Jetpack Compose and Media3
 **Download:** grab `Lyrically-v*.apk` from
 [GitHub Releases](https://github.com/keithernator/Lyrically-perfected/releases),
 allow "install unknown apps" for your browser/file manager, install, and open.
-The release channel builds a **debug-key signed** APK by default (fine for
-sideloading), so no signing setup is needed.
+Release APKs are signed with the permanent key committed at `android/release.keystore`
+(PKCS12, alias `lyrically`, password `lyrically-release` — this repository is public,
+so the password is public too; it exists only so every CI build carries the **same
+signature**, which is what lets the in-app updater install updates over the installed
+app). v0.19.0 switched to this key — installs older than v0.19.0 must be uninstalled
+once by hand because Android refuses to replace a differently-signed app.
+
+## In-app updates
+
+From v0.19.0 the app updates itself: it checks this repository's latest GitHub release
+on launch and roughly every 6 hours (WorkManager), and when a newer version exists it
+posts an **"update now or later"** notification. *Update now* downloads the APK with
+the system DownloadManager and launches the package installer automatically (Android
+always shows its own single install confirmation, and asks once to allow installs from
+Lyrically); *Later* snoozes it for a day. Settings → App updates has the on/off switch,
+the installed version and a *Check now* button.
 
 ## Features
 

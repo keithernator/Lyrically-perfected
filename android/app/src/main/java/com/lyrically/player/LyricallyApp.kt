@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.lyrically.player.data.OfflineStore
 import com.lyrically.player.data.Track
+import com.lyrically.player.data.Updater
 import kotlinx.coroutines.flow.MutableStateFlow
 
 class LyricallyApp : Application() {
@@ -37,5 +38,7 @@ class LyricallyApp : Application() {
         app = this
         prefs = getSharedPreferences("lyrically", MODE_PRIVATE)
         refreshOffline(this)
+        // Periodic (~6 h) background check for new versions.
+        Updater.schedule(this)
     }
 }

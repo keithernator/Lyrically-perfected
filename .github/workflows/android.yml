@@ -25,18 +25,25 @@ jobs:
         with:
           gradle-version: "8.11.1"
 
-      - name: Build debug APK
+      - name: Build release APK (signed with the committed release key)
         working-directory: android
         env:
           # Encrypted repository secret — baked into BuildConfig.FREEAI_API_KEY
           # as the AI assistant's built-in default (never in source).
           FREEAI_API_KEY: ${{ secrets.FREEAI_API_KEY }}
-        run: gradle --no-daemon assembleDebug
+          # The committed android/release.keystore signs every build with the
+          # SAME key, so the in-app updater can install updates over the
+          # previous version. (Personal sideload app; the repo is public, so
+          # this password protects nothing — it just keeps builds reproducible.)
+          LYRICALLY_KEYSTORE_PASSWORD: lyrically-release
+          LYRICALLY_KEY_ALIAS: lyrically
+          LYRICALLY_KEY_PASSWORD: lyrically-release
+        run: gradle --no-daemon assembleRelease
 
       - name: Report AI key injection (never prints the key)
         run: |
           set -eux
-          BC="android/app/build/generated/source/buildConfig/debug/com/lyrically/player/BuildConfig.java"
+          BC="android/app/build/generated/source/buildConfig/release/com/lyrically/player/BuildConfig.java"
           if [ ! -f "$BC" ]; then
             echo "::error::BuildConfig.java not generated"; exit 1
           fi
@@ -51,7 +58,7 @@ jobs:
           set -eux
           VER=$(grep -oE 'versionName = "[^"]+"' android/app/build.gradle.kts | head -n 1 | cut -d'"' -f2)
           mkdir -p out
-          cp android/app/build/outputs/apk/debug/app-debug.apk "out/Lyrically-v${VER}.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "out/Lyrically-v${VER}.apk"
 
       - uses: actions/upload-artifact@v7
         with:
@@ -89,6 +96,13 @@ jobs:
 
           NOTES="$(cat <<EOF
           Native Android app (Kotlin + Jetpack Compose + Media3). Download the APK, allow installs from this source, install.
+
+          **What's new in v0.19.0** — the app updates itself:
+          - **Automatic update checks.** Lyrically now watches this repository's releases — on every launch and about every 6 hours in the background (WorkManager) — and posts a notification when a newer version is ready. Switch it off in Settings → App updates.
+          - **"Update now or later".** The notification's Update now button downloads the APK (system DownloadManager, visible progress) and launches the package installer automatically — Android shows its own install confirmation once, as required for every sideloaded app, and the first time asks you to allow installs from Lyrically. Later snoozes the notification for 24 hours.
+          - **Check now** button in Settings → App updates, plus the installed version number.
+          - **Stable signing from now on.** Builds are signed with a permanent committed key (android/release.keystore) instead of a throwaway debug key per CI run, so future updates really do install over the installed app.
+          - **⚠ ONE-TIME:** because the signing key changed, install v0.19.0 manually once — uninstall the old version first (Android cannot replace a differently-signed app; settings/offline songs may be restored by Android's automatic backup). Every update after v0.19.0 installs in-app automatically.
 
           **What's new in v0.18.0** — your AI, one drag away:
           - **Floating ✨ AI bubble.** A round AI button now floats over every screen — drag it anywhere you like and it remembers its position. Tap it to open a chat with the built-in AI (FreeAI by default; your own endpoint/key/model in Settings → AI assistant).

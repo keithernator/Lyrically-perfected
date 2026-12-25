@@ -100,6 +100,7 @@ import com.lyrically.player.data.SearchRepository
 import com.lyrically.player.data.Settings
 import com.lyrically.player.data.SortMode
 import com.lyrically.player.data.Track
+import com.lyrically.player.data.Updater
 import com.lyrically.player.data.Youtube
 import com.lyrically.player.player.PlayerBus
 import com.lyrically.player.player.buildController
@@ -289,6 +290,11 @@ private fun AppRoot(
     val current = queue.getOrNull(playerState.currentIndex)
     var sheetOpen by rememberSaveable { mutableStateOf(false) }
     var addToPlaylistTrack by remember { mutableStateOf<Track?>(null) }
+
+    /* ---------- check for app updates (notify "update now or later") ---------- */
+    LaunchedEffect(Unit) {
+        Updater.autoCheck(context)
+    }
 
     /* ---------- floating AI chat (bubble) ---------- */
     var aiChatOpen by rememberSaveable { mutableStateOf(false) }
@@ -634,6 +640,11 @@ private fun AppRoot(
 
                         "news" -> InfoScreen(
                             "News From Developers",
+                            "v0.19.0 — the app updates itself\n\n" +
+                                "• Automatic update checks: Lyrically now watches its GitHub releases — on every launch and about every 6 hours in the background (Settings → App updates to switch off)\n" +
+                                "• Update now or later: when a new version is ready you get a notification — Update now downloads the APK and launches the installer all by itself (Android asks you to confirm once, that's required by the system); Later snoozes it for a day\n" +
+                                "• Check any time in Settings → App updates → Check now\n" +
+                                "• One-time note: this version is signed with Lyrically's own permanent key, so install v0.19.0 manually once (uninstall the old version first — Android won't replace a differently-signed app); every update after this installs automatically\n\n" +
                             "v0.18.0 — your AI, one drag away\n\n" +
                                 "• The ✨ bubble floats over every screen — drag it anywhere you like and it remembers its spot\n" +
                                 "• Tap the bubble to chat with the built-in AI about anything, including your music\n" +

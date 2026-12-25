@@ -56,6 +56,7 @@ import com.lyrically.player.data.AlignedLyrics
 import com.lyrically.player.data.Backgrounds
 import com.lyrically.player.data.Cloud
 import com.lyrically.player.data.Settings
+import com.lyrically.player.data.Updater
 import com.lyrically.player.ui.AppIcons
 import com.lyrically.player.ui.revealOnEnter
 import kotlinx.coroutines.Dispatchers
@@ -590,6 +591,68 @@ fun SettingsScreen(
                         )
                     }
                     Switch(checked = lowBattery, onCheckedChange = { onToggleLowBattery() })
+                }
+            }
+        }
+
+        item(key = "updates") {
+            SettingsCard("App updates", "New versions are found on GitHub and install themselves") {
+                val appVersion = remember { Updater.currentVersion(context) }
+                var autoUpdates by remember { mutableStateOf(Settings.autoUpdateCheck(context)) }
+                var checkingUpdate by remember { mutableStateOf(false) }
+                var updateMsg by remember { mutableStateOf("") }
+
+                Text(
+                    "Installed version: v$appVersion",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Check automatically", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "On launch and about every 6 hours — notifies you \"update now or later\"",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = autoUpdates,
+                        onCheckedChange = {
+                            autoUpdates = it
+                            Settings.setAutoUpdateCheck(context, it)
+                        },
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(
+                    enabled = !checkingUpdate,
+                    onClick = {
+                        checkingUpdate = true
+                        updateMsg = ""
+                        Updater.clearSnooze(context)
+                        scope.launch {
+                            val info = Updater.check(context)
+                            checkingUpdate = false
+                            if (info == null) {
+                                updateMsg = "You're up to date ✓ (v$appVersion)"
+                            } else {
+                                updateMsg = "v" + info.version + " is available — see the notification"
+                                Updater.notifyUpdate(context, info)
+                            }
+                        }
+                    },
+                ) {
+                    Text(if (checkingUpdate) "Checking…" else "Check now")
+                }
+                if (updateMsg.isNotBlank()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        updateMsg,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
                 }
             }
         }

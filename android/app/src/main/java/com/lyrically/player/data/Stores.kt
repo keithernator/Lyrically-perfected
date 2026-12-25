@@ -324,6 +324,7 @@ object Settings {
         val aiHelpEnabled: Boolean = true,
         val aiLyricsSearch: Boolean = true,
         val lowBattery: Boolean = false,
+        val autoUpdateCheck: Boolean = true,
     )
 
     private fun load(context: Context): Keys {
@@ -347,6 +348,7 @@ object Settings {
             aiHelpEnabled = o.optBoolean("aiHelpEnabled", true),
             aiLyricsSearch = o.optBoolean("aiLyricsSearch", true),
             lowBattery = o.optBoolean("lowBattery", false),
+            autoUpdateCheck = o.optBoolean("autoUpdateCheck", true),
         )
     }
 
@@ -369,6 +371,7 @@ object Settings {
         put("aiHelpEnabled", keys.aiHelpEnabled)
         put("aiLyricsSearch", keys.aiLyricsSearch)
         put("lowBattery", keys.lowBattery)
+        put("autoUpdateCheck", keys.autoUpdateCheck)
     })
 
     fun youtubeApiKey(context: Context): String = load(context).youtubeApiKey
@@ -389,6 +392,7 @@ object Settings {
     fun aiHelpEnabled(context: Context): Boolean = load(context).aiHelpEnabled
     fun aiLyricsSearch(context: Context): Boolean = load(context).aiLyricsSearch
     fun lowBattery(context: Context): Boolean = load(context).lowBattery
+    fun autoUpdateCheck(context: Context): Boolean = load(context).autoUpdateCheck
 
     fun setYoutubeApiKey(context: Context, v: String) =
         save(context, load(context).copy(youtubeApiKey = v.trim()))
@@ -443,6 +447,9 @@ object Settings {
 
     fun setLowBattery(context: Context, v: Boolean) =
         save(context, load(context).copy(lowBattery = v))
+
+    fun setAutoUpdateCheck(context: Context, v: Boolean) =
+        save(context, load(context).copy(autoUpdateCheck = v))
 }
 
 /**
